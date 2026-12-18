@@ -14,6 +14,9 @@
 import { Player } from "./player";
 import type { BootManifest } from "./renderer";
 
+const ENGLISH = String(document.documentElement.lang || "").toLowerCase().startsWith("en");
+const t = (zh: string, en: string): string => (ENGLISH ? en : zh);
+
 interface Overlay {
   el: HTMLDivElement;
   show(msg: string, detail?: string, isError?: boolean): void;
@@ -54,11 +57,14 @@ function makeOverlay(): Overlay {
 async function main(): Promise<void> {
   const canvas = document.getElementById("bwe-canvas") as HTMLCanvasElement | null;
   if (!canvas) {
-    document.body.textContent = "导出产物缺少 #bwe-canvas，无法启动。";
+    document.body.textContent = t(
+      "导出产物缺少 #bwe-canvas，无法启动。",
+      "The exported build is missing #bwe-canvas and cannot start.",
+    );
     return;
   }
   const overlay = makeOverlay();
-  overlay.show("正在加载…");
+  overlay.show(t("正在加载…", "Loading…"));
 
   // 产物根目录：player.js 同级就是 Build/
   const baseUrl = new URL("./", window.location.href).href;
@@ -70,9 +76,13 @@ async function main(): Promise<void> {
     boot = (await res.json()) as BootManifest;
   } catch (e) {
     overlay.show(
-      "读不到 Build/boot.json",
-      "导出产物不完整，或你在用 file:// 直接打开（浏览器会拦截本地 fetch）。\n" +
-        "起一个静态服务器再试：npx serve . 或 python -m http.server\n\n" +
+      t("读不到 Build/boot.json", "Could not read Build/boot.json"),
+      t(
+        "导出产物不完整，或你在用 file:// 直接打开（浏览器会拦截本地 fetch）。\n" +
+          "起一个静态服务器再试：npx serve . 或 python -m http.server\n\n",
+        "The export is incomplete, or it was opened with file:// (browsers block local fetch).\n" +
+          "Serve the folder over HTTP and try again: npx serve . or python -m http.server\n\n",
+      ) +
         String(e),
       true
     );
@@ -83,14 +93,15 @@ async function main(): Promise<void> {
   try {
     player = new Player(canvas, boot, baseUrl);
   } catch (e) {
-    overlay.show("播放器初始化失败", String(e), true);
+    overlay.show(t("播放器初始化失败", "Player initialization failed"), String(e), true);
     return;
   }
 
   try {
     await player.load();
   } catch (e) {
-    overlay.show("加载失败", String(e), true);
+    player.dispose();
+    overlay.show(t("加载失败", "Loading failed"), String(e), true);
     return;
   }
 
@@ -101,6 +112,13 @@ async function main(): Promise<void> {
   const w = window as unknown as Record<string, unknown>;
   w.__bwe_player = player;
   w.__bwe_stats = player.stats;
+  w.__bwe_dispose = () => {
+    player.dispose();
+    window.removeEventListener("resize", fit);
+    delete w.__bwe_player;
+    delete w.__bwe_stats;
+    delete w.__bwe_dispose;
+  };
 
   // 自动把窗口尺寸变化同步给画布
   const fit = () => {
@@ -109,11 +127,15 @@ async function main(): Promise<void> {
   };
   fit();
   window.addEventListener("resize", fit);
+  window.addEventListener("beforeunload", () => player.dispose(), { once: true });
 
   console.log(
-    `[BWE/Web] 已启动：${boot.project}，${boot.assets.length} 个素材，` +
-      `${boot.scripts.length} 个脚本。\n` +
-      `用 __bwe_stats 看帧率，用 __bwe_report() 看哪些 API 还没实现。`
+    t(
+      `[BWE/Web] 已启动：${boot.project}，${boot.assets.length} 个素材，${boot.scripts.length} 个脚本。\n` +
+        `用 __bwe_stats 看帧率，用 __bwe_report() 看哪些 API 还没实现。`,
+      `[BWE/Web] Started: ${boot.project}, ${boot.assets.length} assets, ${boot.scripts.length} scripts.\n` +
+        `Use __bwe_stats for FPS and __bwe_report() for Web API coverage.`,
+    )
   );
 }
 

@@ -4,6 +4,19 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>__BWE_GAME_TITLE__</title>
+<script>
+  // 播放器提示（加载失败 / API 缺失等）跟随编辑器语言；没有保存过语言时跟随浏览器。
+  (function () {
+    try {
+      var saved = localStorage.getItem("bwe.language");
+      if (saved === "en" || saved === "zh-CN") {
+        document.documentElement.lang = saved;
+      } else if (String(navigator.language || "").toLowerCase().indexOf("en") === 0) {
+        document.documentElement.lang = "en";
+      }
+    } catch (e) { /* 隐私模式忽略 */ }
+  })();
+</script>
 <style>
   html, body {
     margin: 0;

@@ -18,10 +18,11 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createReadStream, existsSync } from "node:fs";
 import { copyFile, cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // 只用于把 JS 脚本降级到 ES5（Rhino 1.7.15 只认 ES5.1）。
@@ -2066,10 +2067,25 @@ export async function packageAndroid(project, uploadedAssets, options = {}, onLo
 
 async function cli() {
   const args = process.argv.slice(2);
-  const projectPath = args.find((a) => !a.startsWith("--"));
+  const valueFlags = new Set(["--out", "--name", "--version"]);
+  const positional = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (valueFlags.has(arg)) {
+      i++;
+      continue;
+    }
+    if (arg === "--build-only") {
+      // --build-only 可选项为紧随其后的目录；下一位若不是开关就跳过它。
+      if (args[i + 1] && !args[i + 1].startsWith("--")) i++;
+      continue;
+    }
+    if (!arg.startsWith("--")) positional.push(arg);
+  }
+  const projectPath = positional[0];
   if (!projectPath) {
     console.error(
-      "用法：node web/tools/package-bwe.mjs <工程.bwproj> [--out 目录] [--name 名称] [--version 1.0.0] [--debug] [--build-only [目录]]"
+      "用法：node web/tools/package-bwe.mjs <工程.bwproj> [--web] [--out 目录] [--name 名称] [--version 1.0.0] [--debug] [--build-only [目录]]"
     );
     process.exitCode = 2;
     return;
@@ -2103,12 +2119,15 @@ async function cli() {
     return;
   }
 
-  const result = await packageBwe(project, null, {
+  const options = {
     outDir: readArg("--out"),
     name: readArg("--name") || project.name,
     version: readArg("--version") || "1.0.0",
     console: args.includes("--debug")
-  }, (s) => console.log(s));
+  };
+  const result = args.includes("--web")
+    ? await packageWeb(project, null, options, (s) => console.log(s))
+    : await packageBwe(project, null, options, (s) => console.log(s));
   console.log(JSON.stringify(result, null, 2));
 }
 
@@ -2120,6 +2139,180 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
 }
 
 ﻿
+/** 把导出目录内的相对路径解析成绝对路径，并拒绝 `..` / 绝对路径逃逸。 */
+function resolveExportPath(outDir, relPath, label, errors) {
+  const rel = String(relPath ?? "").replace(/\\/g, "/").trim();
+  if (!rel) {
+    errors.push(`${label} 缺少相对路径`);
+    return null;
+  }
+  if (isAbsolute(rel)) {
+    errors.push(`${label} 使用了绝对路径：${rel}`);
+    return null;
+  }
+  const full = resolve(outDir, rel);
+  const back = relative(outDir, full).replace(/\\/g, "/");
+  if (!back || back === "." || back.startsWith("../") || back === ".." || isAbsolute(back)) {
+    errors.push(`${label} 越出导出目录：${rel}`);
+    return null;
+  }
+  return full;
+}
+
+async function assertExportEntry(outDir, relPath, label, errors, mode = "file") {
+  const full = resolveExportPath(outDir, relPath, label, errors);
+  if (!full) return false;
+  try {
+    const info = await stat(full);
+    const ok = mode === "dir" ? info.isDirectory() : info.isFile();
+    if (!ok) {
+      errors.push(`${label} 不是${mode === "dir" ? "目录" : "文件"}：${relPath}`);
+      return false;
+    }
+    return true;
+  } catch {
+    errors.push(`${label} 文件缺失：${relPath}`);
+    return false;
+  }
+}
+
+/**
+ * 导出后契约校验：防止出现「ZIP 打得出来但浏览器里 404」的半成品。
+ *
+ * 校验以 boot.json 为入口，逐项检查入口、场景、ES5 脚本与素材文件。空素材路径
+ * 是合法的占位回退（运行时画色块），不计错误；非空路径必须真实存在。
+ */
+async function validateWebExport(outDir, boot) {
+  const errors = [];
+  await assertExportEntry(outDir, "index.html", "Web 入口", errors);
+  await assertExportEntry(outDir, "player.js", "Web 播放器", errors);
+  const bootPath = resolveExportPath(outDir, "Build/boot.json", "运行时清单", errors);
+  if (!bootPath) throw new Error(`Web 导出完整性校验失败：\n- ${errors.join("\n- ")}`);
+  if (!(await assertExportEntry(outDir, "Build/boot.json", "运行时清单", errors))) {
+    throw new Error(`Web 导出完整性校验失败：\n- ${errors.join("\n- ")}`);
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(await readFile(bootPath, "utf8"));
+  } catch (e) {
+    errors.push(`Build/boot.json 不是合法 JSON：${e?.message || e}`);
+    parsed = boot ?? {};
+  }
+
+  const checked = {
+    scenes: 0,
+    uiScenes: 0,
+    scripts: 0,
+    assets: 0,
+    sequenceFrames: 0,
+    fallbackAssets: 0
+  };
+
+  for (const [key, label] of [["scenes", "世界场景"], ["uiScenes", "UI 场景"]]) {
+    for (const scene of Array.isArray(parsed?.[key]) ? parsed[key] : []) {
+      const file = String(scene?.file ?? "").trim();
+      await assertExportEntry(outDir, `Build/${file}`, `${label}「${scene?.name ?? "未命名"}」`, errors);
+      checked[key]++;
+    }
+  }
+
+  for (const script of Array.isArray(parsed?.scripts) ? parsed.scripts : []) {
+    const file = String(script?.file ?? "").trim();
+    if (!file) continue; // Yarn 剧本内嵌 source；仅 JS 脚本有独立文件。
+    await assertExportEntry(outDir, `Build/${file}`, `JS 脚本「${script?.name ?? "未命名"}」`, errors);
+    checked.scripts++;
+  }
+
+  for (const asset of Array.isArray(parsed?.assets) ? parsed.assets : []) {
+    const rel = String(asset?.path ?? "").trim();
+    const label = `素材「${asset?.name || asset?.id || "未命名"}」`;
+    if (!rel) {
+      checked.fallbackAssets++;
+      continue;
+    }
+    const kind = String(asset?.kind ?? "IMAGE").toUpperCase();
+    if (kind === "SEQUENCE") {
+      const dir = rel.replace(/\/+$/, "");
+      const dirOk = await assertExportEntry(outDir, dir, `${label} 目录`, errors, "dir");
+      const frames = Math.max(1, Math.trunc(finiteNumber(asset?.frames, 1)));
+      const head = String(asset?.head || "frame");
+      const zeroBased = asset?.zeroBased === true;
+      for (let i = 0; i < frames; i++) {
+        const n = zeroBased ? i : i + 1;
+        const frameRel = `${dir}/${head}${n}.png`;
+        if (dirOk || existsSync(resolve(outDir, frameRel))) {
+          await assertExportEntry(outDir, frameRel, `${label} 第 ${n} 帧`, errors);
+        }
+        checked.sequenceFrames++;
+      }
+    } else {
+      await assertExportEntry(outDir, rel, label, errors);
+      checked.assets++;
+    }
+  }
+
+  if (errors.length) {
+    const shown = errors.slice(0, 24);
+    const more = errors.length > shown.length ? `\n- …另有 ${errors.length - shown.length} 项` : "";
+    throw new Error(`Web 导出完整性校验失败：\n- ${shown.join("\n- ")}${more}`);
+  }
+  return { ok: true, checked };
+}
+
+async function sha256File(file) {
+  return await new Promise((resolvePromise, rejectPromise) => {
+    const hash = createHash("sha256");
+    const stream = createReadStream(file);
+    stream.on("error", rejectPromise);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("end", () => resolvePromise(hash.digest("hex")));
+  });
+}
+
+async function collectExportFiles(root, base = root) {
+  const files = [];
+  const entries = await readdir(base, { withFileTypes: true });
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    const full = join(base, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await collectExportFiles(root, full)));
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    const rel = relative(root, full).replace(/\\/g, "/");
+    if (rel === "web-manifest.json") continue;
+    const info = await stat(full);
+    files.push({ path: rel, size: info.size, sha256: await sha256File(full) });
+  }
+  return files;
+}
+
+async function writeWebManifest(outDir, meta, validation) {
+  const files = await collectExportFiles(outDir);
+  const manifest = {
+    formatVersion: 1,
+    platform: "web",
+    appName: meta.appName,
+    version: meta.version,
+    exportedAt: meta.exportedAt,
+    runtime: {
+      engine: "webgl2",
+      entry: "index.html",
+      player: "player.js",
+      build: "Build/boot.json"
+    },
+    fileCount: files.length,
+    totalBytes: files.reduce((sum, file) => sum + file.size, 0),
+    validation: validation.checked,
+    files
+  };
+  const manifestPath = join(outDir, "web-manifest.json");
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
+  return { manifest, manifestPath };
+}
+
 /**
  * 导出 Web 游戏包。
  *
@@ -2189,6 +2382,7 @@ export async function packageWeb(project, uploadedAssets, options = {}, onLog = 
     "--platform=browser",
     "--target=es2020",
     "--minify",
+    "--charset=utf8",
     `--outfile=${playerOut}`,
   ];
   await new Promise((resolvePromise, rejectPromise) => {
@@ -2211,11 +2405,18 @@ export async function packageWeb(project, uploadedAssets, options = {}, onLog = 
   html = html.replace(/__BWE_GAME_TITLE__/g, escapeHtml(appName));
   await writeFile(join(outDir, "index.html"), html, "utf8");
 
+  const exportedAt = new Date().toISOString();
+  const validation = await validateWebExport(outDir, build.boot);
+  logStep(
+    onLog,
+    `完整性校验通过：场景 ${validation.checked.scenes + validation.checked.uiScenes} · 脚本 ${validation.checked.scripts} · 素材 ${validation.checked.assets} · 序列帧 ${validation.checked.sequenceFrames}`
+  );
+
   // 一份 README，说明怎么把它跑起来 / 怎么部署
   const readme = [
     `# ${appName} (Web 导出)`,
     "",
-    `由 BrokenWonderEngine 导出于 ${new Date().toISOString()}`,
+    `由 BrokenWonderEngine 导出于 ${exportedAt}`,
     "",
     "## 怎么跑起来",
     "",
@@ -2233,6 +2434,19 @@ export async function packageWeb(project, uploadedAssets, options = {}, onLog = 
     "",
     "把整个目录原样上传到任意静态托管（itch.io、GitHub Pages、Netlify、Nginx）即可。",
     "没有后端依赖，没有特殊响应头要求。",
+    "",
+    "## 导出内容",
+    "",
+    "- `index.html` — 游戏入口",
+    "- `player.js` — 自包含 WebGL2 播放器",
+    "- `Build/` — 与桌面运行时共用的 boot、场景、脚本和素材数据",
+    "- `web-manifest.json` — 文件大小、SHA-256 与导出校验摘要",
+    "",
+    "### 渲染能力",
+    "",
+    "WebGL2 渲染器对齐 Java 运行时的对象尺寸、旋转、图集帧、序列帧、瓦片平铺、",
+    "`props.color` / 类型回退色、纹理生命周期与相机适配。所有对象共用一个静态四边形，",
+    "按对象切换 uniform；纹理会被缓存，静止的扫雷棋盘不会重复上传。",
     "",
     "## 出问题时",
     "",
@@ -2260,6 +2474,12 @@ export async function packageWeb(project, uploadedAssets, options = {}, onLog = 
   ].join("\n");
   await writeFile(join(outDir, "README-WEB.md"), readme, "utf8");
 
+  const { manifest, manifestPath } = await writeWebManifest(
+    outDir,
+    { appName, version, exportedAt },
+    validation
+  );
+
   const zipPath = await zipWeb(outDir, appName, onLog);
   const zipStats = await stat(zipPath);
   const stats = {
@@ -2272,6 +2492,10 @@ export async function packageWeb(project, uploadedAssets, options = {}, onLog = 
     sizeBytes: zipStats.size,
     playerBytes: (await stat(playerOut)).size,
     buildFiles: await countFiles(buildOut),
+    fileCount: manifest.fileCount + 1,
+    totalBytes: manifest.totalBytes,
+    manifestPath,
+    validation,
     warnings,
     limitations: [
       "高级玩法命名空间未移植（road/vehicle/combat/material/field/sense/faction/nav/physics/quest/dialog）",
@@ -2280,7 +2504,10 @@ export async function packageWeb(project, uploadedAssets, options = {}, onLog = 
     ],
   };
   logStep(onLog, `完成：${outDir}`);
-  logStep(onLog, `player.js ${(stats.playerBytes / 1024).toFixed(1)} KB · Build 内 ${stats.buildFiles} 个文件`);
+  logStep(
+    onLog,
+    `player.js ${(stats.playerBytes / 1024).toFixed(1)} KB · Build 内 ${stats.buildFiles} 个文件 · 清单 ${stats.fileCount} 项`
+  );
   logStep(onLog, "提示：Web 端复用同一份 Build 数据，但渲染是 WebGL2 重写的，不是 Java 运行时。");
   return stats;
 }
