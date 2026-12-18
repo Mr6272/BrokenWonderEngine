@@ -101,6 +101,8 @@ export class MineBoard {
   private canvas: HTMLCanvasElement | null = null;
   private dirty = true;
   private seeded = false;
+  /** 每次真正重画棋盘时递增；纹理上传端据此跳过无变化的帧。 */
+  textureRevision = 0;
 
   constructor(opts: MineOptions = {}) {
     this.configure(opts);
@@ -461,6 +463,7 @@ export class MineBoard {
       }
     }
     this.dirty = false;
+    this.textureRevision++;
     return cv;
   }
 

@@ -15,6 +15,7 @@ import { store } from "../core/store.ts";
 import { I } from "../ui/icons.ts";
 import { scriptLang } from "../core/model.ts";
 import { requestOpenScriptPanel } from "./scriptPanel.ts";
+import { text } from "../core/i18n.ts";
 
 /** 搜索结果的统一形状：点一下就能到对应位置。 */
 interface Hit {
@@ -48,12 +49,18 @@ export function renderSearchPanel(host: HTMLElement): void {
   wrap.style.padding = "10px";
 
   const head = el("div", { class: "row tight" });
-  head.appendChild(el("div", { class: "group-label" }, "搜索 Search"));
+  head.appendChild(el("div", { class: "group-label" }, text("搜索 Search", "Search")));
   wrap.appendChild(head);
 
   const box = input(query, {
-    placeholder: "搜对象名 / 脚本内容 / 素材 / 模块…",
-    hint: "在工程内搜索；脚本会搜源码文本"
+    placeholder: text(
+      "搜对象名 / 脚本内容 / 素材 / 模块…",
+      "Search objects, scripts, assets, modules…"
+    ),
+    hint: text(
+      "在工程内搜索；脚本会搜源码文本",
+      "Search the current project, including script source text"
+    )
   });
   wrap.appendChild(box);
 
@@ -82,15 +89,24 @@ function renderResults(host: HTMLElement, hits: Hit[]): void {
   if (!query.trim()) {
     host.appendChild(
       el("div", { class: "hint" },
-        "输入关键词开始搜索。可以搜：\n"
-        + "· 对象名（例如「玩家」「宝箱」）\n"
-        + "· 脚本源码里的函数或注释\n"
-        + "· 素材名、模块标题（例如「生命值」）")
+        text(
+          "输入关键词开始搜索。可以搜：\n"
+            + "· 对象名（例如「玩家」「宝箱」）\n"
+            + "· 脚本源码里的函数或注释\n"
+            + "· 素材名、模块标题（例如「生命值」）",
+          "Enter a keyword to start searching:\n"
+            + "· object names (for example Player or Chest)\n"
+            + "· functions or comments in script source\n"
+            + "· asset names and module titles (for example Health)"
+        ))
     );
     return;
   }
   if (!hits.length) {
-    host.appendChild(el("div", { class: "hint" }, "没有匹配。换个关键词，或确认这段内容在当前工程里。"));
+    host.appendChild(el("div", { class: "hint" }, text(
+      "没有匹配。换个关键词，或确认这段内容在当前工程里。",
+      "No matches. Try another keyword or confirm the content exists in this project."
+    )));
     return;
   }
 
@@ -113,7 +129,10 @@ function renderResults(host: HTMLElement, hits: Hit[]): void {
       host.appendChild(row);
     }
     if (arr.length > 40) {
-      host.appendChild(el("div", { class: "hint" }, `还有 ${arr.length - 40} 条，输入更精确的关键词缩小范围`));
+      host.appendChild(el("div", { class: "hint" }, text(
+        `还有 ${arr.length - 40} 条，输入更精确的关键词缩小范围`,
+        `${arr.length - 40} more results — refine the keyword to narrow them down`
+      )));
     }
   }
 }
@@ -149,7 +168,7 @@ function searchAll(q: string): Hit[] {
     for (const o of scene.objects) {
       if (o.name.toLowerCase().includes(needle)) {
         hits.push({
-          group: "对象",
+          group: text("对象", "Objects"),
           label: o.name,
           detail: `${o.kind} · ${scene.name} · (${Math.round(o.x)}, ${Math.round(o.y)})`,
           gotoTab: "canvas",
@@ -165,9 +184,12 @@ function searchAll(q: string): Hit[] {
     const lang = scriptLang(entry);
     if (name.toLowerCase().includes(needle)) {
       hits.push({
-        group: "脚本",
+        group: text("脚本", "Scripts"),
         label: name,
-        detail: `${lang === "js" ? "JS" : "Yarn"} · 名字匹配`,
+        detail: text(
+          `${lang === "js" ? "JS" : "Yarn"} · 名字匹配`,
+          `${lang === "js" ? "JS" : "Yarn"} · name match`
+        ),
         gotoTab: "script",
         scriptName: name,
         lang,
@@ -179,7 +201,7 @@ function searchAll(q: string): Hit[] {
     for (let i = 0; i < Math.min(lines.length, 400); i++) {
       if (lines[i].toLowerCase().includes(needle)) {
         hits.push({
-          group: "脚本内容",
+          group: text("脚本内容", "Script Content"),
           label: `${name}:${i + 1}`,
           detail: lines[i].trim().slice(0, 70),
           gotoTab: "script",
@@ -188,7 +210,7 @@ function searchAll(q: string): Hit[] {
           scriptLine: i + 1
         });
         // 同一份脚本最多给 5 条，避免一个高频词把列表占满
-        if (hits.filter((x) => x.group === "脚本内容" && x.scriptName === name).length >= 5) break;
+        if (hits.filter((x) => x.group === text("脚本内容", "Script Content") && x.scriptName === name).length >= 5) break;
       }
     }
   }
@@ -197,7 +219,7 @@ function searchAll(q: string): Hit[] {
   for (const a of p.assets) {
     if (a.name.toLowerCase().includes(needle)) {
       hits.push({
-        group: "素材",
+        group: text("素材", "Assets"),
         label: a.name,
         detail: `${a.kind} · ${a.src}`,
         gotoTab: "canvas"

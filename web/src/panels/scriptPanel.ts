@@ -17,6 +17,7 @@ import { el, input, button, segmented } from "../core/dom.ts";
 import { I } from "../ui/icons.ts";
 import { ok, warn } from "../ui/toast.ts";
 import { store } from "../core/store.ts";
+import { text } from "../core/i18n.ts";
 import { apiFetch } from "../core/host.ts";
 import { setProblems, clearProblems, type Problem } from "../core/diagnostics.ts";
 import {
@@ -26,7 +27,14 @@ import {
   type ScriptEntry,
   type ScriptLang
 } from "../core/model.ts";
-import { API_DOCS, apiDocsByGroup, searchApiDocs, type ApiDoc } from "../data/apiDocs.ts";
+import {
+  API_DOCS,
+  apiDocDesc,
+  apiDocsByGroup,
+  apiGroupLabel,
+  searchApiDocs,
+  type ApiDoc
+} from "../data/apiDocs.ts";
 import { attachScriptComplete } from "./scriptComplete.ts";
 import {
   bracketPairAt,
@@ -78,11 +86,17 @@ async function postOpenInVscode(name: string, source: string, lang: ScriptLang, 
     });
     payload = (await resp.json()) as typeof payload;
   } catch {
-    warn("这个能力需要本地服务（网页版 npm run serve / 桌面版主进程 IPC）");
+    warn(text(
+      "这个能力需要本地服务（网页版 npm run serve / 桌面版主进程 IPC）",
+      "This requires the local service (npm run serve in Web, or the desktop host IPC)"
+    ));
     return;
   }
   if (payload.ok && payload.file) {
-    ok(`已用 VS Code 打开：${payload.file.split(/[\\/]/).slice(-2).join("/")}`);
+    ok(text(
+      `已用 VS Code 打开：${payload.file.split(/[\\/]/).slice(-2).join("/")}`,
+      `Opened in VS Code: ${payload.file.split(/[\\/]/).slice(-2).join("/")}`
+    ));
     // 记录基线 mtime（这次是脚本写进文件的时刻），之后 mtime 变了就说明 VS Code 里改过
     const mirror = await fetchMirror(name, lang);
     if (mirror) mirrorInfo.set(`${lang}:${name}`, mirror);
@@ -93,7 +107,7 @@ async function postOpenInVscode(name: string, source: string, lang: ScriptLang, 
     warn(`${payload.error}`);
     return;
   }
-  warn(payload.error || "打开 VS Code 失败");
+  warn(payload.error || text("打开 VS Code 失败", "Failed to open VS Code"));
 }
 
 async function fetchMirror(name: string, lang: ScriptLang): Promise<MirrorInfo | null> {
@@ -223,13 +237,13 @@ function refreshScriptUi(): void {
 function renderScriptListBody(wrap: HTMLElement, host: HTMLElement): void {
   // ---- 头部：标题 + 新建 ----
   const head = el("div", { class: "row" });
-  head.appendChild(el("div", { class: "group-label" }, "剧本 Scripts"));
+  head.appendChild(el("div", { class: "group-label" }, text("剧本 Scripts", "Scripts")));
   head.appendChild(el("div", { class: "spacer" }));
-  head.appendChild(button("新建", () => newScript(currentLang), { size: "sm", variant: "primary", iconPath: I.plus }));
+  head.appendChild(button(text("新建", "New"), () => newScript(currentLang), { size: "sm", variant: "primary", iconPath: I.plus }));
   wrap.appendChild(head);
 
   if (!store.project) {
-    wrap.appendChild(el("div", { class: "hint" }, "还没有打开工程"));
+    wrap.appendChild(el("div", { class: "hint" }, text("还没有打开工程", "No project is open")));
     host.appendChild(wrap);
     return;
   }
@@ -237,8 +251,22 @@ function renderScriptListBody(wrap: HTMLElement, host: HTMLElement): void {
   // ---- 语言切换：JS / Yarn ----
   const langSwitch = segmented<ScriptLang>(
     [
-      { value: "js", label: "JS 脚本", hint: "用 bwe API 写逻辑：挂到对象的「对象脚本」模块，或设为场景脚本" },
-      { value: "yarn", label: "Yarn 剧本", hint: "Yarn Spinner 对话文本：给「打开对话框」模块用" }
+      {
+        value: "js",
+        label: text("JS 脚本", "JS Scripts"),
+        hint: text(
+          "用 bwe API 写逻辑：挂到对象的「对象脚本」模块，或设为场景脚本",
+          "Write logic with the bwe API: attach it to an object's Object Script module or use it as a scene script"
+        )
+      },
+      {
+        value: "yarn",
+        label: text("Yarn 剧本", "Yarn Stories"),
+        hint: text(
+          "Yarn Spinner 对话文本：给「打开对话框」模块用",
+          "Yarn Spinner dialogue text for the Open Dialogue module"
+        )
+      }
     ],
     currentLang,
     (v) => {
@@ -259,8 +287,14 @@ function renderScriptListBody(wrap: HTMLElement, host: HTMLElement): void {
       "div",
       { class: "hint js-lang-hint" },
       currentLang === "js"
-        ? "JS 脚本由 bwe API 驱动：挂到对象的「对象脚本」模块上，或设为场景脚本（onSceneStart）运行。"
-        : "Yarn 剧本走对话系统：给对象的「打开对话框」模块选择剧本即可，可直接与社区工具互通。"
+        ? text(
+            "JS 脚本由 bwe API 驱动：挂到对象的「对象脚本」模块上，或设为场景脚本（onSceneStart）运行。",
+            "JS scripts use the bwe API: attach one to an object's Object Script module or run it as a scene script (onSceneStart)."
+          )
+        : text(
+            "Yarn 剧本走对话系统：给对象的「打开对话框」模块选择剧本即可，可直接与社区工具互通。",
+            "Yarn stories power dialogue: select a story in the Open Dialogue module; files remain compatible with community tools."
+          )
     )
   );
 
@@ -270,18 +304,24 @@ function renderScriptListBody(wrap: HTMLElement, host: HTMLElement): void {
     const other: ScriptLang = currentLang === "js" ? "yarn" : "js";
     const otherNames = scriptNamesOfLang(store.project, other);
     const empty = el("div", { class: "empty" });
-    empty.appendChild(el("div", { class: "t" }, currentLang === "js" ? "还没有 JS 脚本" : "还没有剧本"));
+    empty.appendChild(el("div", { class: "t" }, currentLang === "js" ? text("还没有 JS 脚本", "No JS scripts yet") : text("还没有剧本", "No stories yet")));
     empty.appendChild(
       el(
         "div",
         { class: "d" },
         currentLang === "js"
-          ? "点下面的按钮，会给你一段带注释的 JS 示例：WASD 移动 + 点击反馈，照着改就行。"
-          : "点下面的按钮，会给你一段能直接跑的 Yarn 示例剧本，照着改就行。"
+          ? text(
+              "点下面的按钮，会给你一段带注释的 JS 示例：WASD 移动 + 点击反馈，照着改就行。",
+              "Use the button below to create a commented JS example with WASD movement and click feedback."
+            )
+          : text(
+              "点下面的按钮，会给你一段能直接跑的 Yarn 示例剧本，照着改就行。",
+              "Use the button below to create a ready-to-run Yarn example story."
+            )
       )
     );
     const newBtn = button(
-      currentLang === "js" ? "新建 JS 脚本" : "新建剧本",
+      currentLang === "js" ? text("新建 JS 脚本", "New JS Script") : text("新建剧本", "New Story"),
       () => newScript(currentLang),
       { variant: "primary", size: "sm" }
     );
@@ -291,7 +331,10 @@ function renderScriptListBody(wrap: HTMLElement, host: HTMLElement): void {
     if (otherNames.length) {
       wrap.appendChild(
         button(
-          `切到${other === "js" ? "JS 脚本" : "Yarn 剧本"}（${otherNames.length} 个）`,
+          text(
+            `切到${other === "js" ? "JS 脚本" : "Yarn 剧本"}（${otherNames.length} 个）`,
+            `Switch to ${other === "js" ? "JS Scripts" : "Yarn Stories"} (${otherNames.length})`
+          ),
           () => {
             currentLang = other;
             currentScript = otherNames[0];
@@ -319,8 +362,14 @@ function renderScriptListBody(wrap: HTMLElement, host: HTMLElement): void {
     const src = s?.source ?? "";
     const lines = src ? src.split("\n").length : 0;
     const sub = currentLang === "js"
-      ? `${lines} 行 · ${(s?.file ?? "").split("/").pop() || "未命名.js"}`
-      : `${(src.match(/^\s*title\s*:/gm) ?? []).length} 个节点 · ${lines} 行`;
+      ? text(
+          `${lines} 行 · ${(s?.file ?? "").split("/").pop() || "未命名.js"}`,
+          `${lines} line(s) · ${(s?.file ?? "").split("/").pop() || "unnamed.js"}`
+        )
+      : text(
+          `${(src.match(/^\s*title\s*:/gm) ?? []).length} 个节点 · ${lines} 行`,
+          `${(src.match(/^\s*title\s*:/gm) ?? []).length} node(s) · ${lines} line(s)`
+        );
     grow.appendChild(el("div", { class: "sub" }, sub));
     item.appendChild(grow);
     item.addEventListener("click", () => {
@@ -340,11 +389,13 @@ function renderScriptEditorBody(wrap: HTMLElement, host: HTMLElement): void {
   void host;
   const p = store.project;
   if (!p) {
-    wrap.appendChild(el("div", { class: "hint" }, "还没有打开工程"));
+    wrap.appendChild(el("div", { class: "hint" }, text("还没有打开工程", "No project is open")));
     return;
   }
   if (!scriptNamesOfLang(p, currentLang).length) {
-    wrap.appendChild(el("div", { class: "hint" }, currentLang === "js" ? "这个工程还没有 JS 脚本。" : "这个工程还没有 Yarn 剧本。"));
+    wrap.appendChild(el("div", { class: "hint" }, currentLang === "js"
+      ? text("这个工程还没有 JS 脚本。", "This project has no JS scripts yet.")
+      : text("这个工程还没有 Yarn 剧本。", "This project has no Yarn stories yet.")));
     return;
   }
   if (!currentScript || !p.scripts[currentScript]) {
@@ -352,7 +403,7 @@ function renderScriptEditorBody(wrap: HTMLElement, host: HTMLElement): void {
   }
   const script = p.scripts[currentScript];
   if (!script) {
-    wrap.appendChild(el("div", { class: "hint" }, "选一段脚本开始编辑"));
+    wrap.appendChild(el("div", { class: "hint" }, text("选一段脚本开始编辑", "Select a script to start editing")));
     return;
   }
 
@@ -381,16 +432,19 @@ function renderVsCodeBar(
   name: string,
   lang: ScriptLang,
   currentText: () => string,
-  applyIncoming: (text: string) => void
+  applyIncoming: (incoming: string) => void
 ): void {
   const bar = el("div", { class: "row" });
   bar.style.margin = "4px 0 8px";
   bar.appendChild(
-    button("VS Code 打开", () => void postOpenInVscode(name, currentText(), lang), {
+    button(text("VS Code 打开", "Open in VS Code"), () => void postOpenInVscode(name, currentText(), lang), {
       size: "sm",
       variant: "outline",
       iconPath: I.open,
-      title: "把脚本写到 web/.build/scripts/ 并用本机 VS Code 打开（网页版需要 npm run serve）"
+      title: text(
+        "把脚本写到 web/.build/scripts/ 并用本机 VS Code 打开（网页版需要 npm run serve）",
+        "Write the script to web/.build/scripts/ and open it in local VS Code (Web requires npm run serve)"
+      )
     })
   );
 
@@ -401,14 +455,14 @@ function renderVsCodeBar(
   bar.appendChild(el("div", { class: "spacer" }));
 
   let pending: string | null = null;
-  const pull = button("载入 VS Code 改动", () => {
-    const text = pending;
-    if (text == null) return;
+  const pull = button(text("载入 VS Code 改动", "Load VS Code Changes"), () => {
+    const incoming = pending;
+    if (incoming == null) return;
     pending = null;
     pull.style.display = "none";
     status.textContent = "";
-    applyIncoming(text);
-    ok("已载入 VS Code 里的改动");
+    applyIncoming(incoming);
+    ok(text("已载入 VS Code 里的改动", "Loaded changes from VS Code"));
   }, { size: "sm", variant: "primary" });
   pull.style.display = "none";
   bar.appendChild(pull);
@@ -434,7 +488,7 @@ function renderVsCodeBar(
       return;
     }
     pending = mirror.content;
-    status.textContent = "VS Code 里的文件已更新";
+    status.textContent = text("VS Code 里的文件已更新", "The file in VS Code has changed");
     pull.style.display = "";
   };
 
@@ -450,17 +504,23 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
   // 标题行与 VS Code 工具条合并成**一行**：它们原来各占一行（共约 79px），
   // 而用户报的正是「看代码的窗口太小」—— 每省一行都是给代码区的高度。
   const edHead = el("div", { class: "row script-ed-head" });
-  edHead.appendChild(el("div", { class: "group-label" }, "源码 JavaScript"));
+  edHead.appendChild(el("div", { class: "group-label" }, text("源码 JavaScript", "JavaScript Source")));
   edHead.appendChild(el("div", { class: "spacer" }));
   edHead.appendChild(
-    el("span", { class: "hint" }, "Ctrl+F 查找 · Ctrl+B 编译 · F12 定义 · Shift+F12 引用 · Ctrl+Space 补全")
+    el("span", { class: "hint" }, text(
+      "Ctrl+F 查找 · Ctrl+B 编译 · F12 定义 · Shift+F12 引用 · Ctrl+Space 补全",
+      "Ctrl+F Find · Ctrl+B Compile · F12 Definition · Shift+F12 References · Ctrl+Space Complete"
+    ))
   );
   // 语法着色开关：放在标题行右侧（不占额外高度）。为什么不放辅助区页签里：
   // 它是"看代码"时的即时偏好，不是"查资料"时的功能，放远了每次都要两层点击。
   const syntaxBtn = button("", () => {}, {
     size: "sm",
     variant: "ghost",
-    title: "语法着色开关（记住状态）：关掉后所有文字同色，便于专注读结构"
+    title: text(
+      "语法着色开关（记住状态）：关掉后所有文字同色，便于专注读结构",
+      "Syntax highlighting (state is remembered): turn it off to render all text in one color"
+    )
   });
   syntaxBtn.dataset.jsSyntax = "1";
   edHead.appendChild(syntaxBtn);
@@ -475,7 +535,7 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
   // 而 textarea 与覆盖层共享一个 .js-edit 容器 —— 只有这样才能保证两者**同原点**。
   // 上一版把覆盖层直接挂 .js-code、与 textarea 跨行号栏做兄弟，实测偏 40px。
   const codeBox = el("div", { class: "js-code" });
-  const gutter = el("div", { class: "js-gutter", title: "行号" });
+  const gutter = el("div", { class: "js-gutter", title: text("行号", "Line numbers") });
   const gutterInner = el("div", { class: "js-gutter-inner" }, "1");
   gutter.appendChild(gutterInner);
 
@@ -538,9 +598,12 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
     const line = (before.match(/\n/g) ?? []).length + 1;
     const col = pos - before.lastIndexOf("\n");
     const sel = ta.selectionEnd - ta.selectionStart;
-    stats.textContent =
+    stats.textContent = text(
       `第 ${line} 行 第 ${col} 列　·　${v.split("\n").length} 行　·　${v.length} 字符`
-      + (sel > 0 ? `　·　选中 ${sel}` : "");
+        + (sel > 0 ? `　·　选中 ${sel}` : ""),
+      `Ln ${line}, Col ${col} · ${v.split("\n").length} line(s) · ${v.length} chars`
+        + (sel > 0 ? ` · ${sel} selected` : "")
+    );
   };
 
   // ==========================================================================
@@ -667,10 +730,17 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
     tools.showTab("refs");
     expandAux();
     if (!w) {
-      tools.setRefs("查找引用", [], "把光标放在一个函数名或变量名上再按 Shift+F12。");
+      tools.setRefs(
+        text("查找引用", "Find References"),
+        [],
+        text(
+          "把光标放在一个函数名或变量名上再按 Shift+F12。",
+          "Place the caret on a function or variable name, then press Shift+F12."
+        )
+      );
       return;
     }
-    tools.setRefs(`正在查找「${w.word}」的引用…`, [], "");
+    tools.setRefs(text(`正在查找「${w.word}」的引用…`, `Finding references to "${w.word}"…`), [], "");
     const res = await requestReferences(jsScriptFiles(), active, w.start + 1);
     if (!res.ok) {
       const lines = ta.value.split("\n");
@@ -685,9 +755,12 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
         };
       });
       tools.setRefs(
-        `「${w.word}」· 本地文本搜索（语言服务不可用）`,
+        text(`「${w.word}」· 本地文本搜索（语言服务不可用）`, `"${w.word}" · local text search (language service unavailable)`),
         inside,
-        "语言服务不可用，只在这个脚本里按文本找了一遍。跑 npm run serve（或桌面版主进程）后可以跨脚本查引用。"
+        text(
+          "语言服务不可用，只在这个脚本里按文本找了一遍。跑 npm run serve（或桌面版主进程）后可以跨脚本查引用。",
+          "The language service is unavailable, so only this script was searched as text. Run npm run serve (or the desktop host) to search references across scripts."
+        )
       );
       return;
     }
@@ -699,7 +772,7 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
      * 判据不看结果（结果就是空），而是把这个词在**全工程源码**里的出现次数
      * 与结果条数对比：出现次数 > 0 而结果为空，就说明命中的全是库声明。
      */
-    let hint = `工程里没有别处引用「${w.word}」。`;
+    let hint = text(`工程里没有别处引用「${w.word}」。`, `Nothing else in the project references "${w.word}".`);
     if (!res.refs.length) {
       const files = jsScriptFiles();
       let occurrences = 0;
@@ -707,9 +780,12 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
         occurrences += findMatches(src, w.word, { wholeWord: true }).length;
       }
       if (occurrences > 0) {
-        hint =
+        hint = text(
           `「${w.word}」在脚本里出现 ${occurrences} 次，但没有跨脚本引用 —— `
-          + "如果它是 Math / Array 这类标准库成员，后端会过滤掉库内部的命中，这是正常的。";
+            + "如果它是 Math / Array 这类标准库成员，后端会过滤掉库内部的命中，这是正常的。",
+          `"${w.word}" appears ${occurrences} time(s) in scripts, but there are no cross-script references. `
+            + "For standard-library members such as Math or Array, the language service intentionally filters out library-internal hits."
+        );
       }
     }
     // 同名生命周期（每个脚本都有自己的 onStart）会被 TS 合并成一组，
@@ -717,8 +793,11 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
     const defCount = res.refs.filter((r) => r.isDefinition).length;
     const title =
       defCount > 1
-        ? `「${w.word}」的引用（${defCount} 处定义：每个脚本都可以有自己的「${w.word}」）`
-        : `「${w.word}」的引用`;
+        ? text(
+            `「${w.word}」的引用（${defCount} 处定义：每个脚本都可以有自己的「${w.word}」）`,
+            `References to "${w.word}" (${defCount} definitions; each script may define its own)`
+          )
+        : text(`「${w.word}」的引用`, `References to "${w.word}"`);
     tools.setRefs(title, res.refs, hint);
   }
 
@@ -731,9 +810,15 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
     tools.showTab("refs");
     expandAux();
     const first = res.defs.find((d) => d.name !== "__bwe_dts__");
-    tools.setRefs(`「${w.word}」的定义`, res.defs, res.ok
-      ? "这个词没有工程内的定义（可能是内置 API 或运行时变量）。内置 API 的完整签名见「API 速查」页签。"
-      : "语言服务不可用，查不了定义。跑 npm run serve（或桌面版主进程）后可以按 F12 跳转。");
+    tools.setRefs(text(`「${w.word}」的定义`, `Definition of "${w.word}"`), res.defs, res.ok
+      ? text(
+          "这个词没有工程内的定义（可能是内置 API 或运行时变量）。内置 API 的完整签名见「API 速查」页签。",
+          "This symbol has no project definition (it may be a built-in API or runtime variable). See the API Reference tab for full built-in signatures."
+        )
+      : text(
+          "语言服务不可用，查不了定义。跑 npm run serve（或桌面版主进程）后可以按 F12 跳转。",
+          "The language service is unavailable. Run npm run serve (or the desktop host) to use F12 navigation."
+        ));
     if (!first) return;
     if (first.name === active) jumpToLine(first.line, first.col);
     else jumpToOtherScript(first.name, first.line);
@@ -750,14 +835,20 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
       const res = await requestCompile(ta.value, script.name || currentScript);
       if (!res) {
         tools.setCompile(null);
-        warn("编译需要本地服务（网页版 npm run serve / 桌面版主进程），现在不可用");
+        warn(text(
+          "编译需要本地服务（网页版 npm run serve / 桌面版主进程），现在不可用",
+          "Compilation requires the local service (npm run serve in Web or the desktop host), which is unavailable"
+        ));
         return;
       }
       tools.setCompile(res);
       publishScriptProblems("js", script.name || currentScript, res.diagnostics);
       const errors = res.diagnostics.filter((d) => d.severity === "error").length;
-      if (errors) warn(`编译有 ${errors} 个错误（在「编译」页签里点一条能跳到那一行）`);
-      else ok("编译通过，产物已降级为 ES5");
+      if (errors) warn(text(
+        `编译有 ${errors} 个错误（在「编译」页签里点一条能跳到那一行）`,
+        `Compilation found ${errors} error(s); click one in the Build tab to jump to that line`
+      ));
+      else ok(text("编译通过，产物已降级为 ES5", "Compilation passed; output was transpiled to ES5"));
     } finally {
       compiling = false;
     }
@@ -817,7 +908,7 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
 
   /** 同步开关按钮的外观（折叠/展开状态与 aria）。 */
   function paintSyntaxBtn(): void {
-    syntaxBtn.textContent = syntaxOn ? "着色 开" : "着色 关";
+    syntaxBtn.textContent = syntaxOn ? text("着色 开", "Syntax On") : text("着色 关", "Syntax Off");
     syntaxBtn.classList.toggle("on", syntaxOn);
     syntaxBtn.setAttribute("aria-pressed", String(syntaxOn));
   }
@@ -921,8 +1012,8 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
     script.name || currentScript,
     "js",
     () => ta.value,
-    (text) => {
-      applySource(text, "载入 VS Code 改动");
+    (incoming) => {
+      applySource(incoming, text("载入 VS Code 改动", "Load VS Code Changes"));
     }
   );
 
@@ -984,7 +1075,7 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
       e.preventDefault();
       const moved = moveLine(ta.value, ta.selectionStart, e.key === "ArrowUp" ? -1 : 1);
       if (moved) {
-        applySource(moved.text, "移动行");
+        applySource(moved.text, text("移动行", "Move Line"));
         ta.setSelectionRange(moved.caret, moved.caret);
         updateStats();
       }
@@ -1062,7 +1153,10 @@ function renderJsEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () => 
   const auxBody = aux.box.querySelector(".js-aux-body");
   if (auxBody) auxBody.replaceChildren(stats, tools.root);
   const auxTitle = aux.box.querySelector(".js-aux-title");
-  if (auxTitle) auxTitle.textContent = "辅助：检查 / 大纲 / 引用 / 编译 / API 速查";
+  if (auxTitle) auxTitle.textContent = text(
+    "辅助：检查 / 大纲 / 引用 / 编译 / API 速查",
+    "Assistant: Check / Outline / References / Build / API Reference"
+  );
   bench.appendChild(main);
   bench.appendChild(aux.resizer);
   bench.appendChild(aux.box);
@@ -1183,7 +1277,7 @@ async function requestServerCheck(name: string, source: string, force: boolean):
         line: Number.isFinite(line) && line > 0 ? Math.round(line) : 1,
         col: Number.isFinite(col) && col > 0 ? Math.round(col) : undefined,
         severity: sev === "warn" || sev === "warning" ? "warn" : sev === "info" || sev === "suggestion" ? "info" : "error",
-        message: String(r.message ?? "（没有说明）")
+        message: String(r.message ?? text("（没有说明）", "(no message)"))
       });
     }
     return out;
@@ -1211,7 +1305,7 @@ function localCheck(source: string): Diag[] {
     return [];
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e);
-    const message = raw.replace(/^SyntaxError:\s*/i, "").trim() || "语法错误";
+    const message = raw.replace(/^SyntaxError:\s*/i, "").trim() || text("语法错误", "Syntax error");
     const line = guessErrorLine(source) ?? lineFromMessage(raw) ?? 1;
     return [{ line, severity: "error", message }];
   }
@@ -1390,15 +1484,18 @@ function buildAuxSection(
   const head = el("div", { class: "js-aux-head" });
   const caret = el("span", { class: "js-aux-caret" }, collapsed ? "▸" : "▾");
   head.appendChild(caret);
-  head.appendChild(el("span", { class: "js-aux-title" }, "辅助：检查 / 统计 / API 速查"));
+  head.appendChild(el("span", { class: "js-aux-title" }, text(
+    "辅助：检查 / 统计 / API 速查",
+    "Assistant: Check / Stats / API Reference"
+  )));
   head.appendChild(el("div", { class: "spacer" }));
   // 折叠后仍要能看到"有没有错误"，所以把计数放在标题条上
   const statusHint = el("span", { class: "hint js-aux-status" }, "");
   head.appendChild(statusHint);
-  const toggleBtn = button("折叠", () => setCollapsed(!collapsed), {
+  const toggleBtn = button(text("折叠", "Collapse"), () => setCollapsed(!collapsed), {
     size: "sm",
     variant: "ghost",
-    title: "折叠 / 展开辅助区（记住状态）"
+    title: text("折叠 / 展开辅助区（记住状态）", "Collapse or expand the assistant area (state is remembered)")
   });
   toggleBtn.dataset.scriptAuxToggle = "1";
   head.appendChild(toggleBtn);
@@ -1413,7 +1510,10 @@ function buildAuxSection(
   box.appendChild(body);
 
   // ---- 分隔条：拖动改变辅助区高度，双击复位 ----
-  const resizer = el("div", { class: "js-aux-resizer", title: "拖动调整高度，双击复位" });
+  const resizer = el("div", {
+    class: "js-aux-resizer",
+    title: text("拖动调整高度，双击复位", "Drag to resize; double-click to reset")
+  });
   let dragging = false;
   let startY = 0;
   let startH = 0;
@@ -1446,7 +1546,10 @@ function buildAuxSection(
   // 键盘可达：拖拽不该是唯一途径
   resizer.setAttribute("tabindex", "0");
   resizer.setAttribute("role", "separator");
-  resizer.setAttribute("aria-label", "调整辅助区高度（方向键微调，回车复位）");
+  resizer.setAttribute("aria-label", text(
+    "调整辅助区高度（方向键微调，回车复位）",
+    "Resize the assistant area (arrow keys to adjust, Enter to reset)"
+  ));
   resizer.addEventListener("keydown", (e) => {
     if (collapsed) return;
     const k = (e as KeyboardEvent).key;
@@ -1479,7 +1582,7 @@ function buildAuxSection(
     collapsed = next;
     box.classList.toggle("collapsed", collapsed);
     caret.textContent = collapsed ? "▸" : "▾";
-    toggleBtn.textContent = collapsed ? "展开" : "折叠";
+    toggleBtn.textContent = collapsed ? text("展开", "Expand") : text("折叠", "Collapse");
     box.style.flex = collapsed ? `0 0 ${AUX_HEAD_H}px` : `0 0 ${height}px`;
     resizer.style.display = collapsed ? "none" : "";
     try {
@@ -1497,7 +1600,11 @@ function buildAuxSection(
   window.addEventListener("bwe:script-diag-count", (e) => {
     const d = (e as CustomEvent<{ errors: number; warns: number }>).detail;
     if (!d) return;
-    statusHint.textContent = d.errors ? `${d.errors} 错误` : d.warns ? `${d.warns} 警告` : "无问题";
+    statusHint.textContent = d.errors
+      ? text(`${d.errors} 错误`, `${d.errors} error(s)`)
+      : d.warns
+        ? text(`${d.warns} 警告`, `${d.warns} warning(s)`)
+        : text("无问题", "No issues");
     statusHint.style.color = d.errors ? "var(--danger)" : d.warns ? "var(--warn)" : "var(--text-3)";
   });
 
@@ -1529,22 +1636,22 @@ function buildApiPane(ta: HTMLTextAreaElement, afterEdit: () => void): HTMLEleme
   const pane = el("div", { class: "js-api" + (apiOpen ? "" : " collapsed") });
 
   const search = input("", {
-    placeholder: "搜索，例如 camera / 寻路 / 存档",
-    hint: "多个关键词用空格分开；点一条就插到光标处",
+    placeholder: text("搜索，例如 camera / 寻路 / 存档", "Search, e.g. camera / pathfinding / save"),
+    hint: text("多个关键词用空格分开；点一条就插到光标处", "Separate keywords with spaces; click an item to insert it at the caret"),
     onChange: (v) => renderList(v)
   });
   search.classList.add("js-api-search");
 
-  const toggle = button(apiOpen ? "收起" : "展开", () => {
+  const toggle = button(apiOpen ? text("收起", "Collapse") : text("展开", "Expand"), () => {
     apiOpen = !apiOpen;
     pane.classList.toggle("collapsed", !apiOpen);
-    toggle.textContent = apiOpen ? "收起" : "展开";
+    toggle.textContent = apiOpen ? text("收起", "Collapse") : text("展开", "Expand");
     if (apiOpen) search.focus();
   }, { size: "sm", variant: "ghost" });
 
   const head = el("div", { class: "row tight js-api-head" });
-  head.appendChild(el("div", { class: "group-label" }, "API 速查"));
-  head.appendChild(el("span", { class: "hint" }, `${API_DOCS.length} 条`));
+  head.appendChild(el("div", { class: "group-label" }, text("API 速查", "API Reference")));
+  head.appendChild(el("span", { class: "hint" }, text(`${API_DOCS.length} 条`, `${API_DOCS.length} entries`)));
   head.appendChild(el("div", { class: "spacer" }));
   head.appendChild(toggle);
   pane.appendChild(head);
@@ -1556,12 +1663,13 @@ function buildApiPane(ta: HTMLTextAreaElement, afterEdit: () => void): HTMLEleme
   body.appendChild(listBox);
 
   const rowFor = (item: ApiDoc): HTMLElement => {
-    const row = el("div", { class: "js-api-row", title: `${item.signature}\n${item.desc}` });
+    const description = apiDocDesc(item);
+    const row = el("div", { class: "js-api-row", title: `${item.signature}\n${description}` });
     const top = el("div", { class: "js-api-name" });
     top.appendChild(el("span", null, item.name));
     if (item.phase2) top.appendChild(el("span", { class: "js-api-tag" }, "Phase 2"));
     row.appendChild(top);
-    row.appendChild(el("div", { class: "js-api-desc" }, item.desc));
+    row.appendChild(el("div", { class: "js-api-desc" }, description));
     row.addEventListener("click", () => insertApi(item, ta, afterEdit));
     return row;
   };
@@ -1570,7 +1678,10 @@ function buildApiPane(ta: HTMLTextAreaElement, afterEdit: () => void): HTMLEleme
     listBox.replaceChildren();
     const items = searchApiDocs(query);
     if (!items.length) {
-      listBox.appendChild(el("div", { class: "hint js-api-empty" }, "没有匹配的 API，换个词试试（比如 audio / 相机 / 生成器）。"));
+      listBox.appendChild(el("div", { class: "hint js-api-empty" }, text(
+        "没有匹配的 API，换个词试试（比如 audio / 相机 / 生成器）。",
+        "No matching APIs. Try another term, such as audio, camera, or generator."
+      )));
       return;
     }
     if (query.trim()) {
@@ -1578,7 +1689,7 @@ function buildApiPane(ta: HTMLTextAreaElement, afterEdit: () => void): HTMLEleme
       return;
     }
     for (const group of apiDocsByGroup()) {
-      listBox.appendChild(el("div", { class: "js-api-group" }, `${group.group.label} · ${group.items.length}`));
+      listBox.appendChild(el("div", { class: "js-api-group" }, `${apiGroupLabel(group.group)} · ${group.items.length}`));
       for (const item of group.items) listBox.appendChild(rowFor(item));
     }
   }
@@ -1640,9 +1751,9 @@ function renderYarnEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () =
   // 为什么必须合并：JS 已合并、Yarn 没合并 → 同一份 UI 在两处不一致，
   // 用户打开 Yarn 会发现它比 JS 矮一截，然后回来报第二次。
   const edHead = el("div", { class: "row script-ed-head" });
-  edHead.appendChild(el("div", { class: "group-label" }, "源码 Yarn"));
+  edHead.appendChild(el("div", { class: "group-label" }, text("源码 Yarn", "Yarn Source")));
   edHead.appendChild(el("div", { class: "spacer" }));
-  edHead.appendChild(el("span", { class: "hint" }, "改完即时生效 · Ctrl+S 保存"));
+  edHead.appendChild(el("span", { class: "hint" }, text("改完即时生效 · Ctrl+S 保存", "Changes apply immediately · Ctrl+S to save")));
   wrap.appendChild(edHead);
 
   const ta = el("textarea", { class: "textarea script-yarn-source" });
@@ -1666,8 +1777,8 @@ function renderYarnEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () =
     script.name || currentScript,
     "yarn",
     () => ta.value,
-    (text) => {
-      script.source = text;
+    (incoming) => {
+      script.source = incoming;
       store.markDirty();
       rerender();
     }
@@ -1679,19 +1790,19 @@ function renderYarnEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () =
   // 为什么必须一起改：用户报「窗口太小」在 Yarn 侧同样成立；
   // 只修 JS 不修 Yarn，下次一定被投诉「Yarn 也一样小」。
   const yarnAuxHost = el("div", { class: "js-aux-body col" });
-  const resultHead = el("div", { class: "group-label" }, "检查 Check");
+  const resultHead = el("div", { class: "group-label" }, text("检查 Check", "Check"));
   yarnAuxHost.appendChild(resultHead);
   const resultBox = el("div", { class: "col" });
   yarnAuxHost.appendChild(resultBox);
 
   const nodeBox = el("div", { class: "col" });
-  const nodeHead = el("div", { class: "group-label" }, "节点 Nodes");
+  const nodeHead = el("div", { class: "group-label" }, text("节点 Nodes", "Nodes"));
   nodeHead.style.marginTop = "8px";
   yarnAuxHost.appendChild(nodeHead);
   yarnAuxHost.appendChild(nodeBox);
 
   const varBox = el("div", { class: "col" });
-  const varHead = el("div", { class: "group-label" }, "变量 Variables");
+  const varHead = el("div", { class: "group-label" }, text("变量 Variables", "Variables"));
   varHead.style.marginTop = "8px";
   yarnAuxHost.appendChild(varHead);
   yarnAuxHost.appendChild(varBox);
@@ -1713,7 +1824,7 @@ function renderYarnEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () =
     yarnAuxHost.style.padding = "0";
   }
   const yarnHeadTitle = yarnAux.box.querySelector(".js-aux-title");
-  if (yarnHeadTitle) yarnHeadTitle.textContent = "辅助：检查 / 节点 / 变量";
+  if (yarnHeadTitle) yarnHeadTitle.textContent = text("辅助：检查 / 节点 / 变量", "Assistant: Check / Nodes / Variables");
   // 折叠状态与 JS 侧**分开存**：两边的辅助内容不同，共用一个 key 会让"我折叠 Yarn 结果把 JS 也折叠了"
   yarnAux.box.dataset.scriptAux = "yarn";
   wrap.appendChild(yarnAux.resizer);
@@ -1750,12 +1861,18 @@ function renderYarnEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () =
     );
     resultBox.replaceChildren();
     if (!r.checks.length) {
-      resultBox.appendChild(el("div", { class: "hint", style: { color: "var(--ok)" } }, "没有问题，这段剧本可以直接跑。"));
+      resultBox.appendChild(el("div", { class: "hint", style: { color: "var(--ok)" } }, text(
+        "没有问题，这段剧本可以直接跑。",
+        "No issues. This story is ready to run."
+      )));
     } else {
       for (const c of r.checks) {
         const line = el("div", { class: "hint" });
         line.style.color = c.error ? "var(--danger)" : "var(--warn)";
-        line.textContent = `${c.error ? "要改" : "建议"}　第 ${c.line} 行　${c.message}`;
+        line.textContent = text(
+          `${c.error ? "要改" : "建议"}　第 ${c.line} 行　${c.message}`,
+          `${c.error ? "Error" : "Suggestion"} · line ${c.line} · ${c.message}`
+        );
         line.style.cursor = "pointer";
         line.addEventListener("click", () => {
           const pos = lineOffset(script.source, c.line);
@@ -1768,22 +1885,25 @@ function renderYarnEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () =
 
     nodeBox.replaceChildren();
     if (!r.nodes.length) {
-      nodeBox.appendChild(el("div", { class: "hint" }, "没有解析到节点。一个节点从 title: 名字 开始，用 --- 进入正文，用 === 结束。"));
+      nodeBox.appendChild(el("div", { class: "hint" }, text(
+        "没有解析到节点。一个节点从 title: 名字 开始，用 --- 进入正文，用 === 结束。",
+        "No nodes parsed. A node starts with title: Name, enters its body with ---, and ends with ===."
+      )));
     } else {
       for (const n of r.nodes) {
         const card = el("div", { class: "card" });
         const h = el("header");
         h.appendChild(el("span", null, n.title));
         h.appendChild(el("div", { class: "spacer" }));
-        h.appendChild(el("span", { class: "hint" }, `第 ${n.startLine}–${n.endLine} 行`));
+        h.appendChild(el("span", { class: "hint" }, text(`第 ${n.startLine}–${n.endLine} 行`, `Lines ${n.startLine}–${n.endLine}`)));
         card.appendChild(h);
         const body = el("div", { class: "body" });
         const bits: string[] = [];
-        if (n.choices.length) bits.push(`${n.choices.length} 个选项`);
-        if (n.jumps.length) bits.push(`跳往 ${n.jumps.join("、")}`);
-        if (n.speakers.length) bits.push(`说话人 ${n.speakers.join("、")}`);
-        if (n.varsSet.length) bits.push(`记下 $${n.varsSet.join("、$")}`);
-        body.appendChild(el("div", { class: "hint" }, bits.join("　·　") || "纯叙述节点"));
+        if (n.choices.length) bits.push(text(`${n.choices.length} 个选项`, `${n.choices.length} choice(s)`));
+        if (n.jumps.length) bits.push(text(`跳往 ${n.jumps.join("、")}`, `Jumps to ${n.jumps.join(", ")}`));
+        if (n.speakers.length) bits.push(text(`说话人 ${n.speakers.join("、")}`, `Speakers ${n.speakers.join(", ")}`));
+        if (n.varsSet.length) bits.push(text(`记下 $${n.varsSet.join("、$")}`, `Sets $${n.varsSet.join(", $")}`));
+        body.appendChild(el("div", { class: "hint" }, bits.join(text("　·　", " · ")) || text("纯叙述节点", "Narration only")));
         if (n.choices.length) {
           const ul = el("ul");
           ul.style.margin = "4px 0 0";
@@ -1806,7 +1926,10 @@ function renderYarnEditor(wrap: HTMLElement, script: ScriptEntry, rerender: () =
     varBox.replaceChildren();
     if (!r.variables.length) {
       varBox.appendChild(
-        el("div", { class: "hint" }, "还没有用到变量。写 <<set $见过老人 = true>> 就能记一件事，模块里的「变量条件」可以读它。")
+        el("div", { class: "hint" }, text(
+          "还没有用到变量。写 <<set $见过老人 = true>> 就能记一件事，模块里的「变量条件」可以读它。",
+          "No variables are used yet. Add <<set $metElder = true>> to remember something; the Variable Condition module can read it."
+        ))
       );
     } else {
       for (const v of r.variables) {
@@ -1847,7 +1970,7 @@ function publishScriptProblems(
     id: `${key}#${i}`,
     severity: d.severity,
     source: lang === "js" ? "js" : "yarn",
-    sourceLabel: `剧本 · ${name}`,
+    sourceLabel: text(`剧本 · ${name}`, `Script · ${name}`),
     scriptName: name,
     scriptLang: lang,
     line: d.line,
@@ -1872,20 +1995,28 @@ export function requestOpenScriptPanel(lang?: ScriptLang, name?: string): void {
 function newScript(lang: ScriptLang): void {
   const p = store.project;
   if (!p) return;
-  const base = lang === "js" ? "脚本" : "剧本";
+  const base = lang === "js" ? text("脚本", "Script") : text("剧本", "Story");
   let i = 1;
   let name = `${base} 1`;
   while (p.scripts[name]) name = `${base} ${++i}`;
   p.scripts[name] = {
     name,
     file: defaultScriptFile(name, lang),
-    source: lang === "js" ? JS_STARTER : YARN_STARTER,
+    source: lang === "js" ? text(JS_STARTER, EN_JS_STARTER) : text(YARN_STARTER, EN_YARN_STARTER),
     lang
   };
   currentScript = name;
   currentLang = lang;
   store.markDirty();
-  ok(lang === "js" ? `已新建 JS 脚本「${name}」，里面注明了可用的生命周期函数` : `已新建「${name}」，里面是一段可以直接跑的示例`);
+  ok(lang === "js"
+    ? text(
+        `已新建 JS 脚本「${name}」，里面注明了可用的生命周期函数`,
+        `Created JS script "${name}" with comments describing the available lifecycle hooks`
+      )
+    : text(
+        `已新建「${name}」，里面是一段可以直接跑的示例`,
+        `Created "${name}" with a ready-to-run example story`
+      ));
   // 必须广播「剧本 UI 刷新」而不是笼统的 bwe:refresh：
   // 编辑区监听的是 bwe:refresh-script-ui（列表与编辑器分属两棵树），
   // 只发 bwe:refresh 会让"新建成功但编辑区仍显示空态"——这是实测发现的真 bug。
@@ -1919,10 +2050,24 @@ function analyzeYarn(source: string): { nodes: YarnNode[]; checks: YarnCheck[]; 
 
     const tm = /^title\s*:\s*(.+)$/.exec(line);
     if (tm) {
-      if (cur) checks.push({ line: lineNo, message: `上一个节点「${cur.title}」没有用 === 收尾`, error: true });
+      if (cur) checks.push({
+        line: lineNo,
+        message: text(
+          `上一个节点「${cur.title}」没有用 === 收尾`,
+          `The previous node "${cur.title}" was not closed with ===`
+        ),
+        error: true
+      });
       const title = tm[1].trim();
-      if (!title) checks.push({ line: lineNo, message: "节点没有名字", error: true });
-      else if (titles.has(title)) checks.push({ line: lineNo, message: `节点名「${title}」重复了，运行时只有一个能用`, error: true });
+      if (!title) checks.push({ line: lineNo, message: text("节点没有名字", "The node has no title"), error: true });
+      else if (titles.has(title)) checks.push({
+        line: lineNo,
+        message: text(
+          `节点名「${title}」重复了，运行时只有一个能用`,
+          `Duplicate node title "${title}"; only one can be used at runtime`
+        ),
+        error: true
+      });
       titles.add(title);
       cur = { title, startLine: lineNo, endLine: lineNo, choices: [], jumps: [], varsSet: [], speakers: [] };
       nodes.push(cur);
@@ -1944,15 +2089,19 @@ function analyzeYarn(source: string): { nodes: YarnNode[]; checks: YarnCheck[]; 
     // 选项
     const cm = /^->\s*(.*)$/.exec(line);
     if (cm) {
-      const text = cm[1].replace(/<<\s*if\s+.+?>>/, "").trim();
-      cur.choices.push(text || "(空选项)");
-      if (!text) checks.push({ line: lineNo, message: "选项没有文字，玩家会看到一行空白", error: false });
+      const choiceText = cm[1].replace(/<<\s*if\s+.+?>>/, "").trim();
+      cur.choices.push(choiceText || text("(空选项)", "(empty choice)"));
+      if (!choiceText) checks.push({
+        line: lineNo,
+        message: text("选项没有文字，玩家会看到一行空白", "This choice has no text; players will see a blank line"),
+        error: false
+      });
     }
     // 跳转
     const jm = /<<\s*jump\s+([^>]+?)\s*>>/g;
     let m: RegExpExecArray | null;
     while ((m = jm.exec(line))) cur.jumps.push(m[1].trim());
-    if (/<<\s*stop\s*>>/.test(line)) cur.jumps.push("（结束）");
+    if (/<<\s*stop\s*>>/.test(line)) cur.jumps.push(text("（结束）", "(End)"));
     // 变量
     const vm = /\$([A-Za-z_\u4e00-\u9fa5][\w\u4e00-\u9fa5]*)/g;
     while ((m = vm.exec(line))) variables.add(m[1]);
@@ -1963,20 +2112,38 @@ function analyzeYarn(source: string): { nodes: YarnNode[]; checks: YarnCheck[]; 
     if (spm && !line.startsWith("<<")) cur.speakers.push(spm[1].trim());
     // 括号闭合
     if (line.includes("<<") && !line.includes(">>")) {
-      checks.push({ line: lineNo, message: "这一行的命令少了 >> 收尾", error: true });
+      checks.push({
+        line: lineNo,
+        message: text("这一行的命令少了 >> 收尾", "This command is missing its closing >>"),
+        error: true
+      });
     }
   });
 
   if (!nodes.length) {
-    checks.push({ line: 1, message: "没有找到任何节点。一个节点长这样：title: 开场 / --- / 旁白: 你好 / ===", error: true });
+    checks.push({
+      line: 1,
+      message: text(
+        "没有找到任何节点。一个节点长这样：title: 开场 / --- / 旁白: 你好 / ===",
+        "No nodes found. A node looks like: title: Start / --- / Narrator: Hello / ==="
+      ),
+      error: true
+    });
   }
 
   // 跳转目标校验
   for (const n of nodes) {
     for (const j of n.jumps) {
-      if (j === "（结束）") continue;
+      if (j === text("（结束）", "(End)")) continue;
       if (!titles.has(j)) {
-        checks.push({ line: n.startLine, message: `节点「${n.title}」跳到了不存在的「${j}」`, error: true });
+        checks.push({
+          line: n.startLine,
+          message: text(
+            `节点「${n.title}」跳到了不存在的「${j}」`,
+            `Node "${n.title}" jumps to missing node "${j}"`
+          ),
+          error: true
+        });
       }
     }
   }
@@ -1984,7 +2151,14 @@ function analyzeYarn(source: string): { nodes: YarnNode[]; checks: YarnCheck[]; 
   if (nodes.length > 1) {
     nodes.slice(1).forEach((n) => {
       const referenced = nodes.some((o) => o !== n && o.jumps.includes(n.title));
-      if (!referenced) checks.push({ line: n.startLine, message: `节点「${n.title}」没有任何地方跳进来，玩家看不到它`, error: false });
+      if (!referenced) checks.push({
+        line: n.startLine,
+        message: text(
+          `节点「${n.title}」没有任何地方跳进来，玩家看不到它`,
+          `Nothing jumps to node "${n.title}", so players cannot reach it`
+        ),
+        error: false
+      });
     });
   }
 
@@ -2040,6 +2214,55 @@ title: 门内
 <<else>>
     老人: 谁在外面？
     <<set $问过路了 = true>>
+<<endif>>
+===
+`;
+
+const EN_JS_STARTER = `// Attach this script to an object's Object Script module and the runtime calls these functions by event name.
+// Undefined functions are skipped. See the API Reference tab for available APIs, and press Ctrl+S to save the project.
+// ctx = { self, world, scene, time, camera, input, save, dt }
+
+function onStart(ctx) {
+  // Runs once when the object is spawned
+  bwe.log("Script started:", ctx.self.name);
+}
+
+function onUpdate(ctx, dt) {
+  // Runs every frame: WASD / arrow keys move at 120 pixels per second
+  const e = ctx.self;
+  const axis = ctx.input.axis();
+  if (axis.x || axis.y) {
+    e.setPos(e.x + axis.x * 120 * dt, e.y + axis.y * 120 * dt);
+  }
+}
+
+function onClick(ctx) {
+  bwe.log("Clicked", ctx.self.name);
+  bwe.camera.shake(4, 0.2);
+  bwe.audio.play("Click Sound");
+}
+`;
+
+const EN_YARN_STARTER = `title: Prologue
+---
+Narrator: Night falls, and the wind whips the torches back and forth.
+Traveler: This place should have been empty three years ago.
+-> Push the door open
+    Narrator: The hinges let out a long creak.
+    <<jump Inside>>
+-> Turn and leave
+    Narrator: You decide not to look for trouble.
+    <<stop>>
+===
+
+title: Inside
+---
+Narrator: A single lamp burns inside.
+<<if $asked_directions>>
+    Elder: You came back.
+<<else>>
+    Elder: Who is out there?
+    <<set $asked_directions = true>>
 <<endif>>
 ===
 `;

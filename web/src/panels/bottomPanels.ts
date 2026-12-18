@@ -17,6 +17,7 @@ import { allProblems, clearAllProblems, onProblems, problemCounts, type Problem 
 import { outputLines, onOutput, clearOutput, type OutputLevel } from "../core/output.ts";
 import { requestOpenScriptPanel } from "./scriptPanel.ts";
 import { warn } from "../ui/toast.ts";
+import { text } from "../core/i18n.ts";
 
 /** 「问题」标签上的计数徽标（由 Editor 的底部面板共享）。 */
 export interface PanelTabSpec {
@@ -60,9 +61,14 @@ export function renderProblemsPanel(host: HTMLElement): void {
       el(
         "div",
         { class: "hint" },
-        "没有问题。\n"
-        + "这里汇总：剧本 JS/Yarn 的静态检查、打包与试跑的错误。\n"
-        + "改完脚本会自动刷新 —— 不需要手动点检查。"
+        text(
+          "没有问题。\n"
+            + "这里汇总：剧本 JS/Yarn 的静态检查、打包与试跑的错误。\n"
+            + "改完脚本会自动刷新 —— 不需要手动点检查。",
+          "No problems.\n"
+            + "This panel collects script JS/Yarn checks, packaging errors, and test-run errors.\n"
+            + "It refreshes automatically after edits — no manual check needed."
+        )
       )
     );
     host.appendChild(wrap);
@@ -72,9 +78,12 @@ export function renderProblemsPanel(host: HTMLElement): void {
   const counts = problemCounts();
   const head = el("div", { class: "row tight" });
   head.style.marginBottom = "4px";
-  head.appendChild(el("span", { class: "hint" }, `${counts.errors} 错误 · ${counts.warns} 警告`));
+  head.appendChild(el("span", { class: "hint" }, text(
+    `${counts.errors} 错误 · ${counts.warns} 警告`,
+    `${counts.errors} errors · ${counts.warns} warnings`
+  )));
   head.appendChild(el("div", { class: "spacer" }));
-  head.appendChild(button("全部清空", () => {
+  head.appendChild(button(text("全部清空", "Clear All"), () => {
     // 只清当前快照：脚本面板每敲一次都会重跑检查，错误会重新出现。
     // 所以这是"眼不见为净"，不是"永久忽略这条错误"。
     clearAllProblems();
@@ -92,8 +101,11 @@ function problemRow(p: Problem): HTMLElement {
   const row = el("div", {
     class: `problem-row ${p.severity}`,
     title: p.line
-      ? `${p.sourceLabel} · 第 ${p.line} 行${p.col ? ` 第 ${p.col} 列` : ""} · 点击跳到源码`
-      : `${p.sourceLabel} · 点击查看`
+      ? text(
+          `${p.sourceLabel} · 第 ${p.line} 行${p.col ? ` 第 ${p.col} 列` : ""} · 点击跳到源码`,
+          `${p.sourceLabel} · line ${p.line}${p.col ? `, col ${p.col}` : ""} · click to open source`
+        )
+      : text(`${p.sourceLabel} · 点击查看`, `${p.sourceLabel} · click to view`)
   });
   const sev = el("span", { class: "sev" }, p.severity === "error" ? "✗" : p.severity === "warn" ? "⚠" : "ⓘ");
   row.appendChild(sev);
@@ -119,7 +131,10 @@ function problemRow(p: Problem): HTMLElement {
     }
     // 打包 / 试跑的错误没有源码位置，就带用户去「输出」看完整日志
     window.dispatchEvent(new CustomEvent("bwe:show-output"));
-    warn("这条错误没有对应的源码位置，完整上下文在「输出」面板");
+    warn(text(
+      "这条错误没有对应的源码位置，完整上下文在「输出」面板",
+      "This error has no source location; see the Output panel for full context."
+    ));
   });
   return row;
 }
@@ -142,9 +157,12 @@ export function renderOutputPanel(host: HTMLElement): void {
 
   const head = el("div", { class: "row tight" });
   head.style.marginBottom = "4px";
-  head.appendChild(el("span", { class: "hint" }, `${outputLines().length} 行（最多保留 2000 行）`));
+  head.appendChild(el("span", { class: "hint" }, text(
+    `${outputLines().length} 行（最多保留 2000 行）`,
+    `${outputLines().length} lines (up to 2,000 kept)`
+  )));
   head.appendChild(el("div", { class: "spacer" }));
-  head.appendChild(button("清空", () => {
+  head.appendChild(button(text("清空", "Clear"), () => {
     clearOutput();
   }, { size: "sm", variant: "ghost", iconPath: I.trash }));
   wrap.appendChild(head);
@@ -152,7 +170,10 @@ export function renderOutputPanel(host: HTMLElement): void {
   const lines = outputLines();
   if (!lines.length) {
     wrap.appendChild(
-      el("div", { class: "hint" }, "还没有输出。\n打包、试跑、脚本检查的过程日志都会出现在这里（关掉弹窗也不会丢）。")
+      el("div", { class: "hint" }, text(
+        "还没有输出。\n打包、试跑、脚本检查的过程日志都会出现在这里（关掉弹窗也不会丢）。",
+        "No output yet.\nPackaging, test-run, and script-check logs appear here and remain available after closing dialogs."
+      ))
     );
     host.appendChild(wrap);
     return;
@@ -184,7 +205,7 @@ export function problemsTab(onDirty: () => void): PanelTabSpec {
   onProblems(onDirty);
   return {
     id: "problems",
-    label: "问题 Problems",
+    label: text("问题 Problems", "Problems"),
     icon: "problems",
     render: renderProblemsPanel,
     hasActivity: () => problemCounts().errors > 0
@@ -195,7 +216,7 @@ export function outputTab(onDirty: () => void): PanelTabSpec {
   onOutput(onDirty);
   return {
     id: "output",
-    label: "输出 Output",
+    label: text("输出 Output", "Output"),
     icon: "terminal",
     render: renderOutputPanel
   };

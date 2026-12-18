@@ -15,7 +15,22 @@ import { MODULE_CATEGORIES, categoryOf, makeInstance, moduleDef, searchModules }
 import { store } from "../core/store.ts";
 import { el, input, button, select, switchToggle, fieldRow, stepper, sliderWithInput, paramResetButton } from "../core/dom.ts";
 import { I } from "../ui/icons.ts";
-import { KINDS, TRIGGERS, triggerOptions } from "../ui/terms.ts";
+import {
+  categoryBlurb,
+  categoryLabel,
+  KINDS,
+  kindName,
+  moduleBlurb,
+  moduleDetail,
+  moduleTitle,
+  paramHint,
+  paramLabel,
+  paramOptionLabel,
+  triggerHint,
+  triggerLabel,
+  triggerOptions
+} from "../ui/terms.ts";
+import { text } from "../core/i18n.ts";
 import { contextMenu, info, ok, warn, confirmDialog, modal } from "../ui/toast.ts";
 
 export interface ModuleEditorOpts {
@@ -27,17 +42,20 @@ export interface ModuleEditorOpts {
 
 export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditorOpts = {}): void {
   if (!store.project) {
-    warn("还没有打开工程");
+    warn(text("还没有打开工程", "No project is open"));
     return;
   }
   const picked = target ?? store.single;
   if (!picked || !store.scene?.objects.includes(picked)) {
-    warn("先在画布上选中一个对象，再打开模块编辑器");
+    warn(text("先在画布上选中一个对象，再打开模块编辑器", "Select an object on the canvas before opening the module editor"));
     return;
   }
   const obj: SceneObject = picked;
   if (store.selection.length > 1 && !target) {
-    warn("模块编辑器一次只编辑一个对象，已使用第一个选中的对象");
+    warn(text(
+      "模块编辑器一次只编辑一个对象，已使用第一个选中的对象",
+      "The module editor edits one object at a time; using the first selected object"
+    ));
   }
 
   let selected = Math.max(0, Math.min(obj.modules.length - 1, opts.selectedIndex ?? 0));
@@ -50,25 +68,33 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
   const main = el("div", { class: "me-main" });
 
   const close = modal({
-    title: `模块编辑器 — ${obj.name || "未命名对象"}`,
+    title: text(`模块编辑器 — ${obj.name || "未命名对象"}`, `Module Editor — ${obj.name || "Untitled Object"}`),
     xwide: true,
     body: () => {
       const wrap = el("div", { class: "me-wrap" });
       const top = el("div", { class: "me-top" });
 
       const who = el("div", { class: "me-who" });
-      who.appendChild(el("span", { class: "me-kind" }, KINDS[obj.kind]?.cn ?? obj.kind));
-      who.appendChild(el("strong", null, obj.name || "未命名对象"));
-      who.appendChild(el("span", { class: "hint" }, `${obj.modules.length} 块积木 · 拖左侧「⠿」排序`));
+      who.appendChild(el("span", { class: "me-kind" }, KINDS[obj.kind] ? kindName(obj.kind) : obj.kind));
+      who.appendChild(el("strong", null, obj.name || text("未命名对象", "Untitled Object")));
+      who.appendChild(el("span", { class: "hint" }, text(
+        `${obj.modules.length} 块积木 · 拖左侧「⠿」排序`,
+        `${obj.modules.length} modules · drag ⠿ on the left to reorder`
+      )));
       top.appendChild(who);
       top.appendChild(el("div", { class: "spacer" }));
 
-      top.appendChild(button("＋ 添加模块", () => {
+      top.appendChild(button(text("＋ 添加模块", "+ Add Module"), () => {
         picking = true;
         query = "";
         filter = null;
         render();
-      }, { size: "sm", variant: "primary", iconPath: I.plus, title: "从模块库里再挑一块积木" }));
+      }, {
+        size: "sm",
+        variant: "primary",
+        iconPath: I.plus,
+        title: text("从模块库里再挑一块积木", "Choose another module from the library")
+      }));
 
       wrap.appendChild(top);
       wrap.appendChild(el("div", { class: "module-editor" }, side, main));
@@ -76,7 +102,7 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
       return wrap;
     },
     actions: [
-      { label: "完成", variant: "primary", onClick: (c) => c() }
+      { label: text("完成", "Done"), variant: "primary", onClick: (c) => c() }
     ],
     onClose: () => {
       refreshBehind();
@@ -99,18 +125,21 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
   function renderSide(): void {
     side.replaceChildren();
     const head = el("div", { class: "me-side-head" });
-    head.appendChild(el("div", { class: "group-label" }, `模块栈（${obj.modules.length}）`));
+    head.appendChild(el("div", { class: "group-label" }, text(`模块栈（${obj.modules.length}）`, `Module Stack (${obj.modules.length})`)));
     head.appendChild(el("div", { class: "spacer" }));
     head.appendChild(button("＋", () => {
       picking = true;
       query = "";
       filter = null;
       render();
-    }, { size: "sm", variant: "ghost", title: "添加模块" }));
+    }, { size: "sm", variant: "ghost", title: text("添加模块", "Add Module") }));
     side.appendChild(head);
 
     if (!obj.modules.length) {
-      side.appendChild(el("div", { class: "me-side-empty" }, "还没有模块。点「＋」从仓库里拿一块。"));
+      side.appendChild(el("div", { class: "me-side-empty" }, text(
+        "还没有模块。点「＋」从仓库里拿一块。",
+        "No modules yet. Click + to add one from the library."
+      )));
     }
 
     obj.modules.forEach((inst, idx) => {
@@ -122,13 +151,13 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
           idx === selected && !picking ? "active" : "",
           inst.enabled ? "" : "off"
         ].filter(Boolean).join(" "),
-        title: def ? `${def.title}（${def.code}）\n${def.blurb}` : inst.defId,
+        title: def ? `${moduleTitle(def)}${text(`（${def.code}）`, "")}\n${moduleBlurb(def)}` : inst.defId,
         role: "button",
         tabindex: "0"
       });
       item.style.setProperty("--cat-color", cat?.color ?? "var(--line)");
 
-      const handle = el("span", { class: "drag-handle", title: "拖拽调整模块顺序" }, "⠿");
+      const handle = el("span", { class: "drag-handle", title: text("拖拽调整模块顺序", "Drag to reorder") }, "⠿");
       handle.draggable = true;
       handle.addEventListener("dragstart", (e) => {
         dragFrom = idx;
@@ -149,12 +178,14 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
       const dot = el("span", { class: "me-dot" });
       item.appendChild(dot);
 
-      const text = el("div", { class: "me-item-text" });
-      text.appendChild(el("div", { class: "t" }, def?.title ?? inst.defId));
-      text.appendChild(el("div", { class: "s" }, inst.enabled ? (def ? def.blurb : "未知模块") : "已停用 · 参数保留"));
-      item.appendChild(text);
+      const textBox = el("div", { class: "me-item-text" });
+      textBox.appendChild(el("div", { class: "t" }, def ? moduleTitle(def) : inst.defId));
+      textBox.appendChild(el("div", { class: "s" }, inst.enabled
+        ? (def ? moduleBlurb(def) : text("未知模块", "Unknown module"))
+        : text("已停用 · 参数保留", "Disabled · values kept")));
+      item.appendChild(textBox);
 
-      if (!inst.enabled) item.appendChild(el("span", { class: "me-off-badge" }, "停用"));
+      if (!inst.enabled) item.appendChild(el("span", { class: "me-off-badge" }, text("停用", "Off")));
 
       item.addEventListener("click", (e) => {
         if ((e.target as HTMLElement).closest(".drag-handle")) return;
@@ -187,14 +218,17 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
         dragFrom = -1;
         store.markDirty();
         refreshBehind();
-        ok("模块顺序已调整");
+        ok(text("模块顺序已调整", "Module order updated"));
         render();
       });
 
       side.appendChild(item);
     });
 
-    side.appendChild(el("div", { class: "me-side-hint hint" }, "只有「⠿」能拖；滑块、数字框、开关都不会触发排序。"));
+    side.appendChild(el("div", { class: "me-side-hint hint" }, text(
+      "只有「⠿」能拖；滑块、数字框、开关都不会触发排序。",
+      "Only ⠿ is draggable; sliders, number fields, and switches will not reorder modules."
+    )));
   }
 
   // ---------------- 右列：添加模块 ----------------
@@ -202,17 +236,17 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
   function renderPicker(): void {
     main.replaceChildren();
     const head = el("div", { class: "me-main-head" });
-    head.appendChild(button("← 返回", () => {
+    head.appendChild(button(text("← 返回", "← Back"), () => {
       picking = false;
       render();
     }, { size: "sm", variant: "ghost" }));
-    head.appendChild(el("div", { class: "me-main-title" }, "添加模块"));
+    head.appendChild(el("div", { class: "me-main-title" }, text("添加模块", "Add Module")));
     head.appendChild(el("div", { class: "spacer" }));
-    head.appendChild(el("span", { class: "hint" }, "点一下立刻挂到当前对象上"));
+    head.appendChild(el("span", { class: "hint" }, text("点一下立刻挂到当前对象上", "Click a module to attach it to the current object")));
     main.appendChild(head);
 
     const search = input(query, {
-      placeholder: "搜索模块名、参数或分类…",
+      placeholder: text("搜索模块名、参数或分类…", "Search modules, parameters, or categories…"),
       width: "100%",
       onChange: (v) => {
         query = v;
@@ -223,7 +257,7 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
     main.appendChild(search);
 
     const chips = el("div", { class: "me-chips" });
-    const all = el("button", { type: "button", class: "me-chip" + (filter === null ? " active" : "") }, "全部");
+    const all = el("button", { type: "button", class: "me-chip" + (filter === null ? " active" : "") }, text("全部", "All"));
     all.addEventListener("click", () => {
       filter = null;
       updateChips();
@@ -234,8 +268,8 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
       const b = el("button", {
         type: "button",
         class: "me-chip" + (filter === cat.id ? " active" : ""),
-        title: cat.blurb
-      }, cat.label.split(" ")[0]);
+        title: categoryBlurb(cat.id)
+      }, categoryLabel(cat.id));
       b.style.setProperty("--cat-color", cat.color);
       b.addEventListener("click", () => {
         filter = filter === cat.id ? null : cat.id;
@@ -264,7 +298,10 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
     let list = searchModules(query);
     if (filter) list = list.filter((m) => m.category === filter);
     if (!list.length) {
-      host.appendChild(el("div", { class: "me-empty" }, "没有匹配的模块。换个关键词，或切到「全部」分类。"));
+      host.appendChild(el("div", { class: "me-empty" }, text(
+        "没有匹配的模块。换个关键词，或切到「全部」分类。",
+        "No matching modules. Try another keyword or switch to All categories."
+      )));
       return;
     }
     const groups = new Map<ModuleCategoryId, ModuleDef[]>();
@@ -280,8 +317,8 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
       const gh = el("div", { class: "me-picker-group-head" });
       gh.style.setProperty("--cat-color", cat.color);
       gh.appendChild(el("span", { class: "me-dot" }));
-      gh.appendChild(el("span", null, cat.label));
-      gh.appendChild(el("span", { class: "hint" }, cat.blurb));
+      gh.appendChild(el("span", null, categoryLabel(cat.id)));
+      gh.appendChild(el("span", { class: "hint" }, categoryBlurb(cat.id)));
       group.appendChild(gh);
       for (const def of defs) {
         const row = el("div", {
@@ -290,10 +327,10 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
           tabindex: "0"
         });
         row.style.setProperty("--cat-color", cat.color);
-        const text = el("div", { class: "me-pick-text" });
-        text.appendChild(el("div", { class: "t" }, def.title));
-        text.appendChild(el("div", { class: "s" }, def.blurb));
-        row.appendChild(text);
+        const textBox = el("div", { class: "me-pick-text" });
+        textBox.appendChild(el("div", { class: "t" }, moduleTitle(def)));
+        textBox.appendChild(el("div", { class: "s" }, moduleBlurb(def)));
+        row.appendChild(textBox);
         row.appendChild(el("span", { class: "me-code" }, def.code));
         row.appendChild(el("span", { class: "me-pick-add" }, "＋"));
         row.addEventListener("click", () => addModule(def));
@@ -316,7 +353,10 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
     picking = false;
     store.markDirty();
     refreshBehind();
-    info(`已把「${def.title}」挂到 ${obj.name || "对象"} 上`);
+    info(text(
+      `已把「${def.title}」挂到 ${obj.name || "对象"} 上`,
+      `Added "${moduleTitle(def)}" to ${obj.name || "the object"}`
+    ));
     render();
   }
 
@@ -326,9 +366,12 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
     main.replaceChildren();
     if (!obj.modules.length) {
       const empty = el("div", { class: "me-empty" });
-      empty.appendChild(el("div", { class: "t" }, "这个对象还没有模块"));
-      empty.appendChild(el("div", { class: "d" }, "模块决定对象会做什么。先加一块「固定不动」或「换装部件」试试。"));
-      empty.appendChild(button("从模块库添加", () => {
+      empty.appendChild(el("div", { class: "t" }, text("这个对象还没有模块", "This object has no modules")));
+      empty.appendChild(el("div", { class: "d" }, text(
+        "模块决定对象会做什么。先加一块「固定不动」或「换装部件」试试。",
+        "Modules define what an object does. Try adding Static or a Dress-up Part first."
+      )));
+      empty.appendChild(button(text("从模块库添加", "Add from Library"), () => {
         picking = true;
         render();
       }, { variant: "primary", iconPath: I.plus }));
@@ -339,7 +382,10 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
     const inst = obj.modules[selected];
     const def = moduleDef(inst.defId);
     if (!def) {
-      main.appendChild(el("div", { class: "me-empty" }, `找不到模块定义：${inst.defId}。可能来自更新版本的工程。`));
+      main.appendChild(el("div", { class: "me-empty" }, text(
+        `找不到模块定义：${inst.defId}。可能来自更新版本的工程。`,
+        `Module definition not found: ${inst.defId}. This project may have been created by a newer version.`
+      )));
       return;
     }
     const cat = categoryOf(def.category);
@@ -348,16 +394,18 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
     const badge = el("span", { class: "me-cat" }, cat.label);
     badge.style.setProperty("--cat-color", cat.color);
     head.appendChild(badge);
-    head.appendChild(el("div", { class: "me-detail-title" }, def.title));
+    head.appendChild(el("div", { class: "me-detail-title" }, moduleTitle(def)));
     head.appendChild(el("span", { class: "me-detail-code" }, def.code));
     head.appendChild(el("div", { class: "spacer" }));
     head.appendChild(switchToggle(inst.enabled, (v) => {
       inst.enabled = v;
       store.markDirty();
       refreshBehind();
-      info(v ? `已启用「${def.title}」` : `已停用「${def.title}」（参数保留）`);
+      info(v
+        ? text(`已启用「${def.title}」`, `Enabled "${moduleTitle(def)}"`)
+        : text(`已停用「${def.title}」（参数保留）`, `Disabled "${moduleTitle(def)}" (values kept)`));
       render();
-    }, "停用后参数保留，方便做 A/B 对比"));
+    }, text("停用后参数保留，方便做 A/B 对比", "Parameters are kept when disabled for easy A/B comparison")));
     head.appendChild(button("", () => {
       const copy: ModuleInstance = {
         defId: inst.defId,
@@ -370,18 +418,19 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
       selected += 1;
       store.markDirty();
       refreshBehind();
-      ok("已复制这块积木");
+      ok(text("已复制这块积木", "Module duplicated"));
       render();
-    }, { size: "sm", variant: "ghost", iconPath: I.copy, title: "复制模块" }));
-    head.appendChild(button("", () => moveModule(selected, -1), { size: "sm", variant: "ghost", iconPath: I.up, title: "上移", disabled: selected === 0 }));
-    head.appendChild(button("", () => moveModule(selected, 1), { size: "sm", variant: "ghost", iconPath: I.down, title: "下移", disabled: selected === obj.modules.length - 1 }));
-    head.appendChild(button("", () => void removeModule(selected, def.title), { size: "sm", variant: "ghost", iconPath: I.trash, title: "移除模块" }));
+    }, { size: "sm", variant: "ghost", iconPath: I.copy, title: text("复制模块", "Duplicate Module") }));
+    head.appendChild(button("", () => moveModule(selected, -1), { size: "sm", variant: "ghost", iconPath: I.up, title: text("上移", "Move Up"), disabled: selected === 0 }));
+    head.appendChild(button("", () => moveModule(selected, 1), { size: "sm", variant: "ghost", iconPath: I.down, title: text("下移", "Move Down"), disabled: selected === obj.modules.length - 1 }));
+    head.appendChild(button("", () => void removeModule(selected, moduleTitle(def)), { size: "sm", variant: "ghost", iconPath: I.trash, title: text("移除模块", "Remove Module") }));
     main.appendChild(head);
 
     const blurb = el("div", { class: "me-blurb" });
     blurb.style.setProperty("--cat-color", cat.color);
-    blurb.appendChild(el("div", { class: "b" }, def.blurb));
-    blurb.appendChild(el("div", { class: "d" }, def.detail));
+    blurb.appendChild(el("div", { class: "b" }, moduleBlurb(def)));
+    const detailText = moduleDetail(def);
+    if (detailText) blurb.appendChild(el("div", { class: "d" }, detailText));
     main.appendChild(blurb);
 
     const body = el("div", { class: "me-params" });
@@ -392,12 +441,18 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
           inst.trigger = v as ModuleInstance["trigger"];
           store.markDirty();
           refreshBehind();
-          info(`「${def.title}」改成：${TRIGGERS[v as keyof typeof TRIGGERS].cn}`);
+          info(text(
+            `「${def.title}」改成：${triggerLabel(v as Parameters<typeof triggerLabel>[0], def.triggers[0])}`,
+            `${moduleTitle(def)} event changed to: ${triggerLabel(v as Parameters<typeof triggerLabel>[0], def.triggers[0])}`
+          ));
         }
       });
-      body.appendChild(fieldRow("触发时机 Event", tSel, TRIGGERS[cur].hint));
+      body.appendChild(fieldRow(text("触发时机 Event", "Event"), tSel, triggerHint(cur)));
     } else if (def.triggers.length === 1) {
-      body.appendChild(el("div", { class: "me-trigger hint" }, `触发时机：${TRIGGERS[def.triggers[0]].cn}`));
+      body.appendChild(el("div", { class: "me-trigger hint" }, text(
+        `触发时机：${triggerLabel(def.triggers[0], def.triggers[0])}`,
+        `Event: ${triggerLabel(def.triggers[0], def.triggers[0])}`
+      )));
     }
 
     for (const p of def.params) {
@@ -406,7 +461,10 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
     main.appendChild(body);
 
     const foot = el("div", { class: "me-detail-foot" });
-    foot.appendChild(el("span", { class: "hint" }, "参数会自动保存到工程；关窗口后画布会同步刷新。"));
+    foot.appendChild(el("span", { class: "hint" }, text(
+      "参数会自动保存到工程；关窗口后画布会同步刷新。",
+      "Parameters are saved to the project automatically, and the canvas refreshes when this window closes."
+    )));
     main.appendChild(foot);
   }
 
@@ -426,9 +484,12 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
     const hasValues = inst && Object.keys(inst.values).length > 0;
     if (hasValues) {
       const yes = await confirmDialog(
-        `移除「${title}」？`,
-        "这块积木上的参数设置会一起丢掉。只想临时关掉的话，用标题右侧的开关就行，参数会保留。",
-        "移除",
+        text(`移除「${title}」？`, `Remove "${title}"?`),
+        text(
+          "这块积木上的参数设置会一起丢掉。只想临时关掉的话，用标题右侧的开关就行，参数会保留。",
+          "Its parameter values will be lost. To disable it temporarily, use the switch beside the title to keep its values."
+        ),
+        text("移除", "Remove"),
         true
       );
       if (!yes) return;
@@ -438,7 +499,7 @@ export function openModuleEditor(target?: SceneObject | null, opts: ModuleEditor
     if (!obj.modules.length) picking = false;
     store.markDirty();
     refreshBehind();
-    ok(`已移除「${title}」`);
+    ok(text(`已移除「${title}」`, `Removed "${title}"`));
     render();
   }
 }
@@ -453,6 +514,7 @@ function paramRow(
 ): HTMLElement {
   const cur = inst.values[p.key] ?? p.def;
   const defaultVal = p.def;
+  const label = paramLabel(p.key, p.label);
 
   const reset = () => {
     inst.values[p.key] = defaultVal;
@@ -471,7 +533,7 @@ function paramRow(
           min: p.min ?? 0,
           max: p.max ?? 100,
           step: p.step,
-          hint: p.hint,
+          hint: paramHint(p.key, p.hint ?? ""),
           onChange: (v) => {
             inst.values[p.key] = String(v);
             store.markDirty();
@@ -482,7 +544,7 @@ function paramRow(
           min: p.min,
           max: p.max,
           step: p.step,
-          hint: p.hint,
+          hint: paramHint(p.key, p.hint ?? ""),
           onChange: (v) => {
             inst.values[p.key] = String(v);
             store.markDirty();
@@ -493,7 +555,7 @@ function paramRow(
     wrap.appendChild(control);
     if (p.unit) wrap.appendChild(el("span", { class: "unit" }, p.unit));
     wrap.appendChild(paramResetButton(reset));
-    return fieldRow(p.label, wrap, p.hint);
+    return fieldRow(label, wrap, paramHint(p.key, p.hint ?? ""));
   }
 
   if (p.type === "bool") {
@@ -503,18 +565,19 @@ function paramRow(
       switchToggle(on, (v) => {
         inst.values[p.key] = v ? "开" : "关";
         store.markDirty();
-      }, p.hint)
+      }, paramHint(p.key, p.hint ?? ""))
     );
     wrap.appendChild(paramResetButton(reset));
-    return fieldRow(p.label, wrap, p.hint);
+    return fieldRow(label, wrap, paramHint(p.key, p.hint ?? ""));
   }
 
   if (p.type === "pick" && p.options?.length) {
     if (p.options.length <= 3) {
       const seg = el("div", { class: "segmented" });
       for (const o of p.options) {
-        const b = el("button", { type: "button", class: o === cur ? "active" : "" }, o.split(" ")[0]);
-        b.title = o;
+        const optionLabel = paramOptionLabel(o);
+        const b = el("button", { type: "button", class: o === cur ? "active" : "" }, optionLabel);
+        b.title = optionLabel;
         b.addEventListener("click", () => {
           inst.values[p.key] = o;
           store.markDirty();
@@ -526,12 +589,12 @@ function paramRow(
       const wrap = el("div", { class: "row tight" });
       wrap.appendChild(seg);
       wrap.appendChild(paramResetButton(reset));
-      return fieldRow(p.label, wrap, p.hint);
+      return fieldRow(label, wrap, paramHint(p.key, p.hint ?? ""));
     }
     const wrap = el("div", { class: "row tight" });
     wrap.appendChild(
       select(
-        p.options.map((o) => ({ value: o, label: o })),
+        p.options.map((o) => ({ value: o, label: paramOptionLabel(o) })),
         cur,
         {
           onChange: (v) => {
@@ -542,7 +605,7 @@ function paramRow(
       )
     );
     wrap.appendChild(paramResetButton(reset));
-    return fieldRow(p.label, wrap, p.hint);
+    return fieldRow(label, wrap, paramHint(p.key, p.hint ?? ""));
   }
 
   if (p.type === "note") {
@@ -552,8 +615,14 @@ function paramRow(
   // obj / asset / tag / script：输入框 + 选择器
   const wrap = el("div", { class: "row tight" });
   const i = input(cur, {
-    hint: p.hint,
-    placeholder: p.type === "asset" ? "选素材" : p.type === "tag" ? "选标签" : p.type === "script" ? "选剧本" : "选对象",
+    hint: paramHint(p.key, p.hint ?? ""),
+    placeholder: p.type === "asset"
+      ? text("选素材", "Choose asset")
+      : p.type === "tag"
+        ? text("选标签", "Choose tag")
+        : p.type === "script"
+          ? text("选剧本", "Choose script")
+          : text("选对象", "Choose object"),
     onChange: (v) => {
       inst.values[p.key] = v;
       store.markDirty();
@@ -562,9 +631,9 @@ function paramRow(
   i.style.flex = "1";
   i.classList.add("me-text-input");
   wrap.appendChild(i);
-  wrap.appendChild(button("选择", () => openPicker(p, inst, i), { size: "sm", variant: "outline" }));
+  wrap.appendChild(button(text("选择", "Choose"), () => openPicker(p, inst, i), { size: "sm", variant: "outline" }));
   wrap.appendChild(paramResetButton(reset));
-  return fieldRow(p.label, wrap, p.hint);
+  return fieldRow(label, wrap, paramHint(p.key, p.hint ?? ""));
 }
 
 function openPicker(p: ModuleDef["params"][number], inst: ModuleInstance, target: HTMLInputElement): void {
@@ -578,25 +647,27 @@ function openPicker(p: ModuleDef["params"][number], inst: ModuleInstance, target
   } else if (p.type === "script") {
     for (const k of Object.keys(store.project?.scripts ?? {})) options.push({ value: k, label: k });
   } else {
-    for (const o of store.scene?.objects ?? []) options.push({ value: o.name, label: `${o.name}（${KINDS[o.kind].cn}）` });
+    for (const o of store.scene?.objects ?? []) {
+      options.push({ value: o.name, label: text(`${o.name}（${KINDS[o.kind].cn}）`, `${o.name} (${kindName(o.kind)})`) });
+    }
   }
 
   if (!options.length) {
     info(
       p.type === "asset"
-        ? "素材库还是空的，先去左栏「素材」导入图片"
+        ? text("素材库还是空的，先去左栏「素材」导入图片", "The asset library is empty. Import images from Assets in the sidebar first.")
         : p.type === "tag"
-          ? "还没有对象打过标签。在对象面板的「标签」里填一个"
+          ? text("还没有对象打过标签。在对象面板的「标签」里填一个", "No objects have tags yet. Add one in the object's Tag field.")
           : p.type === "script"
-            ? "还没有剧本，去左栏「剧本」新建一段"
-            : "当前场景还没有其他对象"
+            ? text("还没有剧本，去左栏「剧本」新建一段", "No scripts yet. Create one in the Scripts view.")
+            : text("当前场景还没有其他对象", "This scene has no other objects yet")
     );
     return;
   }
 
   const r = target.getBoundingClientRect();
   contextMenu(r.left, r.bottom + 2, [
-    { label: "（留空 = 不指定）", onClick: () => { inst.values[p.key] = ""; target.value = ""; store.markDirty(); } },
+    { label: text("（留空 = 不指定）", "(Leave empty for none)"), onClick: () => { inst.values[p.key] = ""; target.value = ""; store.markDirty(); } },
     { divider: true },
     ...options.slice(0, 30).map((o) => ({
       label: o.label,

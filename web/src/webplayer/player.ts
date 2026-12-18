@@ -44,6 +44,7 @@ export class Player {
   private canvas: HTMLCanvasElement;
   private boot: BootManifest;
   private baseUrl: string;
+  private assetMap = new Map<string, AssetDef>();
   /** boot.json 里 scene/script 的 file 相对 Build/（Java 侧 new File(buildDir, path)），素材 path 相对产物根。 */
   private buildUrl: string;
   private ctx: PlayerContext;
@@ -63,6 +64,7 @@ export class Player {
   private running = false;
   private rafId = 0;
   private disposed = false;
+  private inputAbort: AbortController | null = null;
 
   /** 面向性能面板的公开读数 */
   readonly stats = {
@@ -89,6 +91,8 @@ export class Player {
     this.boot = boot;
     this.baseUrl = baseUrl;
     this.buildUrl = new URL("Build/", baseUrl).href;
+    this.renderer.tileSize = Number.isFinite(boot.tileSize) && boot.tileSize > 0 ? boot.tileSize : 32;
+    for (const asset of boot.assets ?? []) this.assetMap.set(asset.id, asset);
 
     const input: InputState = {
       keys: new Set(),
@@ -330,8 +334,9 @@ export class Player {
       window.removeEventListener("pointerdown", onFirstGesture);
       window.removeEventListener("keydown", onFirstGesture);
     };
-    window.addEventListener("pointerdown", onFirstGesture, { once: false });
-    window.addEventListener("keydown", onFirstGesture, { once: false });
+    const signal = this.inputAbort?.signal;
+    window.addEventListener("pointerdown", onFirstGesture, { once: false, signal });
+    window.addEventListener("keydown", onFirstGesture, { once: false, signal });
 
     this.callScripts("onSceneStart", this.ctx);
     // 对象脚本的 onStart：场景脚本跑完之后，与 Java 侧 start() 的顺序一致
@@ -353,9 +358,35 @@ export class Player {
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
+    this.inputAbort?.abort();
+    this.inputAbort = null;
     this.stop();
     this.callScripts("onSceneEnd");
+    this.disposeAudio();
+    this.renderer.dispose();
+    this.overlayEl?.remove();
+    this.overlayEl = null;
+    const w = window as unknown as Record<string, unknown>;
+    if (w.bwe === this.bwe) delete w.bwe;
+    if (w.__bwe_report === getApiReport) delete w.__bwe_report;
+  }
+
+  private disposeAudio(): void {
+    const audio = this.ctx.audio;
+    for (const sound of audio.live.splice(0)) {
+      try { sound.src.stop(); } catch { /* 已结束 */ }
+      try { sound.src.disconnect(); } catch { /* ignore */ }
+      try { sound.gain.disconnect(); } catch { /* ignore */ }
+    }
+    audio.buffers.clear();
+    audio.musicId = -1;
+    const ac = audio.ctx;
+    audio.ctx = null;
+    if (ac && ac.state !== "closed") {
+      void ac.close().catch(() => { /* ignore */ });
+    }
   }
 
   private tick(ts: number): void {
@@ -392,6 +423,7 @@ export class Player {
 
     this.stats.objects = this.ctx.scene.objects.length + this.ctx.spawned.length;
     this.stats.drawCalls = this.renderer.drawCalls;
+    this.stats.textureCount = this.renderer.textureCount();
     this.stats.frameMs = performance.now() - frameStart;
 
     this.fpsAcc += delta;
@@ -412,7 +444,7 @@ export class Player {
   /** bwe.mine 的棋盘对象来自场景；场景加载完才能定位，所以这里惰性绑定一次。 */
   private mineObject(): SceneObject | null {
     if (!this.mineBound) return null;
-    return findBoardObject([...this.ctx.scene.objects, ...this.ctx.spawned]);
+    return findBoardObject([...this.ctx.scene.objects, ...this.ctx.spawned], this.renderer);
   }
 
   /** 棋盘被 bwe.mine.set() 真正用起来之后才接管绘制与点击，否则不动场景。 */
@@ -425,7 +457,7 @@ export class Player {
     const board = this.mineBoard();
     if (!board) return;
     this.mineBound = true;
-    dispatchMineClick(board as never, this.mineObject(), hit);
+    dispatchMineClick(board as never, this.mineObject(), hit, this.renderer);
   }
 
   private paintMineIfActive(): void {
@@ -444,11 +476,11 @@ export class Player {
   private fitCameraToScene(): void {
     if (this.cameraFitted) return;
     const sc = this.ctx.scene;
-    const objs = [...sc.objects, ...this.ctx.spawned].filter(
-      (o) => Math.abs(o.halfW ?? 0) > 0 && Math.abs(o.halfH ?? 0) > 0,
-    );
-    const W = this.renderer.gl.drawingBufferWidth;
-    const H = this.renderer.gl.drawingBufferHeight;
+    const objs = [...sc.objects, ...this.ctx.spawned].filter((o) => o.visible !== false);
+    const canvas = this.canvas;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = canvas.clientWidth || this.renderer.gl.drawingBufferWidth / dpr;
+    const H = canvas.clientHeight || this.renderer.gl.drawingBufferHeight / dpr;
     if (!W || !H || objs.length === 0) return;
     this.cameraFitted = true;
     const cam = this.ctx.camera;
@@ -459,8 +491,13 @@ export class Player {
     // 坐标空间里）。按 scene.width 求中心和 zoom，相机会落在内容的角落里，画面全黑。
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const o of objs) {
-      const hw = Math.abs(o.halfW ?? 0);
-      const hh = Math.abs(o.halfH ?? 0);
+      const size = this.renderer.measureObject(o, this.renderer.tileSize);
+      if (!(size.w > 0) || !(size.h > 0)) continue;
+      const rad = (Number.isFinite(o.rotation) ? o.rotation : 0) * Math.PI / 180;
+      const c = Math.abs(Math.cos(rad));
+      const s = Math.abs(Math.sin(rad));
+      const hw = (size.w * c + size.h * s) / 2;
+      const hh = (size.w * s + size.h * c) / 2;
       const x0 = (o.x ?? 0) - hw;
       const x1 = (o.x ?? 0) + hw;
       const y0 = (o.y ?? 0) - hh;
@@ -503,15 +540,21 @@ export class Player {
     // 脚本主动绘制（bwe.draw.*）的队列，按 layer 排在场景之上。
     const q = [...this.ctx.drawQueue].sort((a, b) => a.layer - b.layer);
     this.ctx.drawQueue.length = 0;
-    if (q.length > 0) this.flushDrawQueue(q);
+    if (q.length > 0 || this.overlayEl) this.flushDrawQueue(q);
   }
 
-  /** 序列帧序号：按 animFps 与已过时间推进。 */
+  /** 序列帧/图集帧序号：与 Java 的默认循环、只显示首帧、单次播放语义一致。 */
   private animFrame(o: SceneObject): number {
-    if (!o.animMode || o.animMode === "默认" || !o.animFps) return 0;
-    const total = this.boot.assets.find((a) => a.id === o.assetId)?.frames ?? 1;
+    const def = this.assetMap.get(o.assetId);
+    const total = Math.max(1, Math.trunc(Number(def?.frames) || 1));
     if (total <= 1) return 0;
-    return Math.floor(this.ctx.time.elapsed * o.animFps) % total;
+    const mode = String(o.animMode ?? "").trim();
+    const upper = mode.toUpperCase();
+    if (mode === "只显示首帧" || upper === "FIRST_FRAME" || upper === "FIRST_ONLY") return 0;
+    const fps = Math.max(1, Math.round(Number(o.animFps) > 0 ? Number(o.animFps) : 8));
+    const raw = Math.floor(this.ctx.time.elapsed * fps);
+    const playOnce = mode === "单次播放" || upper === "PLAY_ONCE";
+    return playOnce ? Math.min(total - 1, raw) : raw % total;
   }
 
   /**
@@ -591,6 +634,9 @@ export class Player {
   }
 
   private bindInput(): void {
+    if (this.inputAbort) return;
+    this.inputAbort = new AbortController();
+    const signal = this.inputAbort.signal;
     const canvas = this.renderer.gl.canvas as HTMLCanvasElement;
 
     const keyName = (e: KeyboardEvent): string => {
@@ -621,16 +667,16 @@ export class Player {
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(k)) {
         e.preventDefault();
       }
-    });
+    }, { signal });
     window.addEventListener("keyup", (e) => {
       const k = keyName(e);
       if (this.ctx.input.keys.has(k)) this.ctx.input.releasedThisFrame.add(k);
       this.ctx.input.keys.delete(k);
-    });
+    }, { signal });
     window.addEventListener("blur", () => {
       // 切走窗口时清空按键，否则回来会"卡住一直往右走"
       this.ctx.input.keys.clear();
-    });
+    }, { signal });
 
     const toWorld = (clientX: number, clientY: number) => {
       const r = canvas.getBoundingClientRect();
@@ -654,22 +700,22 @@ export class Player {
       if (this.ctx.textInput && this.ctx.textInput.tryActivate(e.clientX, e.clientY)) return;
       // bwe.mine：棋盘优先消费左键/右键（Java 侧棋盘是引擎托管的，点击不经过脚本）
       this.routeMineClick({ x: w.x, y: w.y, button: e.button });
-    });
+    }, { signal });
     canvas.addEventListener("pointermove", (e) => {
       const w = toWorld(e.clientX, e.clientY);
       this.ctx.input.mouse.x = w.x;
       this.ctx.input.mouse.y = w.y;
-    });
+    }, { signal });
     const up = (e: PointerEvent) => {
       this.ctx.input.mouse.down = false;
       this.ctx.input.mouse.button = e.button;
     };
-    canvas.addEventListener("pointerup", up);
-    canvas.addEventListener("pointercancel", up);
+    canvas.addEventListener("pointerup", up, { signal });
+    canvas.addEventListener("pointercancel", up, { signal });
     canvas.addEventListener("wheel", (e) => {
       this.ctx.input.wheel += Math.sign(e.deltaY);
       e.preventDefault();
-    }, { passive: false });
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    }, { passive: false, signal });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault(), { signal });
   }
 }

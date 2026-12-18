@@ -17,90 +17,93 @@
  * @param {object} opts
  * @param {string[]} [opts.recent]  最近工程路径（会被塞进「文件 → 最近打开」）
  * @param {boolean} [opts.isMac]   macOS 上需要把「退出」放进应用菜单
+ * @param {"zh-CN"|"en"} [opts.language] 界面语言；command id 与快捷键不随语言变化
  * @returns {MenuItem[]}
  */
-export function buildAppMenu({ recent = [], isMac = false } = {}) {
+export function buildAppMenu({ recent = [], isMac = false, language = "zh-CN" } = {}) {
+  const en = String(language).toLowerCase() === "en";
+  const L = (zh, english) => (en ? english : zh);
   const recentItems = recent.length
     ? recent.slice(0, 10).map((path) => ({ label: path, command: `open-recent:${path}` }))
-    : [{ label: "（暂无最近工程）", command: "menu-noop", enabled: false }];
+    : [{ label: L("（暂无最近工程）", "(No recent projects)"), command: "menu-noop", enabled: false }];
 
   const fileMenu = {
-    label: "文件",
+    label: L("文件", "File"),
     submenu: [
-      { label: "新建工程", accelerator: "CmdOrCtrl+N", command: "new-project" },
-      { label: "打开工程…", accelerator: "CmdOrCtrl+O", command: "open-project" },
-      { label: "打开示例…", command: "open-samples" },
+      { label: L("新建工程", "New Project"), accelerator: "CmdOrCtrl+N", command: "new-project" },
+      { label: L("打开工程…", "Open Project…"), accelerator: "CmdOrCtrl+O", command: "open-project" },
+      { label: L("打开示例…", "Open Example…"), command: "open-samples" },
       { type: "separator" },
-      { label: "保存", accelerator: "CmdOrCtrl+S", command: "save-project" },
-      { label: "另存为…", accelerator: "CmdOrCtrl+Shift+S", command: "save-project-as" },
+      { label: L("保存", "Save"), accelerator: "CmdOrCtrl+S", command: "save-project" },
+      { label: L("另存为…", "Save As…"), accelerator: "CmdOrCtrl+Shift+S", command: "save-project-as" },
       {
-        label: "最近打开",
+        label: L("最近打开", "Recent Projects"),
         submenu: recentItems
       },
       { type: "separator" },
-      { label: "打包到 BWE…", accelerator: "CmdOrCtrl+B", command: "pack" },
-      { label: "试跑当前工程", accelerator: "F6", command: "quickrun" },
+      { label: L("打包到 BWE…", "Package for BWE…"), accelerator: "CmdOrCtrl+B", command: "pack" },
+      { label: L("试跑当前工程", "Playtest Current Project"), accelerator: "F6", command: "quickrun" },
       { type: "separator" },
-      { label: "在资源管理器中显示工程", command: "reveal-project" },
+      { label: L("在资源管理器中显示工程", "Reveal Project in File Manager"), command: "reveal-project" },
       { type: "separator" },
-      { label: "退出", role: "quit" }
+      { label: L("退出", "Quit"), role: "quit" }
     ]
   };
 
   const editMenu = {
-    label: "编辑",
+    label: L("编辑", "Edit"),
     submenu: [
-      { label: "撤销", role: "undo" },
-      { label: "重做", role: "redo" },
+      { label: L("撤销", "Undo"), role: "undo" },
+      { label: L("重做", "Redo"), role: "redo" },
       { type: "separator" },
-      { label: "剪切", role: "cut" },
-      { label: "复制", role: "copy" },
-      { label: "粘贴", role: "paste" },
-      { label: "全选", role: "selectAll" },
+      { label: L("剪切", "Cut"), role: "cut" },
+      { label: L("复制", "Copy"), role: "copy" },
+      { label: L("粘贴", "Paste"), role: "paste" },
+      { label: L("全选", "Select All"), role: "selectAll" },
       { type: "separator" },
-      { label: "命令面板…", accelerator: "CmdOrCtrl+Shift+P", command: "command-palette" },
-      { label: "查找 / 搜索…", accelerator: "CmdOrCtrl+Shift+F", command: "search-panel" }
+      { label: L("命令面板…", "Command Palette…"), accelerator: "CmdOrCtrl+Shift+P", command: "command-palette" },
+      { label: L("查找 / 搜索…", "Find / Search…"), accelerator: "CmdOrCtrl+Shift+F", command: "search-panel" }
     ]
   };
 
   const viewMenu = {
-    label: "查看",
+    label: L("查看", "View"),
     submenu: [
-      { label: "活动栏", accelerator: "CmdOrCtrl+Shift+B", command: "toggle-activity-bar" },
-      { label: "侧边栏", accelerator: "CmdOrCtrl+B", command: "toggle-sidebar" },
-      { label: "底部面板", accelerator: "CmdOrCtrl+J", command: "toggle-panel" },
-      { label: "AI 助手", accelerator: "CmdOrCtrl+Shift+A", command: "toggle-ai-panel" },
+      { label: L("活动栏", "Activity Bar"), accelerator: "CmdOrCtrl+Shift+B", command: "toggle-activity-bar" },
+      { label: L("侧边栏", "Sidebar"), accelerator: "CmdOrCtrl+B", command: "toggle-sidebar" },
+      { label: L("底部面板", "Bottom Panel"), accelerator: "CmdOrCtrl+J", command: "toggle-panel" },
+      { label: L("AI 助手", "AI Assistant"), accelerator: "CmdOrCtrl+Shift+A", command: "toggle-ai-panel" },
       { type: "separator" },
-      { label: "实际大小", accelerator: "CmdOrCtrl+0", role: "resetZoom" },
-      { label: "放大", accelerator: "CmdOrCtrl+Plus", role: "zoomIn" },
-      { label: "缩小", accelerator: "CmdOrCtrl+-", role: "zoomOut" },
+      { label: L("实际大小", "Actual Size"), accelerator: "CmdOrCtrl+0", role: "resetZoom" },
+      { label: L("放大", "Zoom In"), accelerator: "CmdOrCtrl+Plus", role: "zoomIn" },
+      { label: L("缩小", "Zoom Out"), accelerator: "CmdOrCtrl+-", role: "zoomOut" },
       { type: "separator" },
-      { label: "重新加载", accelerator: "CmdOrCtrl+R", role: "reload" },
-      { label: "切换全屏", accelerator: "F11", role: "togglefullscreen" },
-      { label: "开发者工具", accelerator: "CmdOrCtrl+Shift+I", role: "toggleDevTools" }
+      { label: L("重新加载", "Reload"), accelerator: "CmdOrCtrl+R", role: "reload" },
+      { label: L("切换全屏", "Toggle Full Screen"), accelerator: "F11", role: "togglefullscreen" },
+      { label: L("开发者工具", "Developer Tools"), accelerator: "CmdOrCtrl+Shift+I", role: "toggleDevTools" }
     ]
   };
 
   const toolMenu = {
-    label: "工具",
+    label: L("工具", "Tools"),
     submenu: [
-      { label: "打包到 BWE…", command: "pack", accelerator: "CmdOrCtrl+Alt+B" },
-      { label: "试跑（本机 Java 窗口）", command: "quickrun", accelerator: "F7" },
-      { label: "停止试跑", command: "quickrun-stop" },
+      { label: L("打包到 BWE…", "Package for BWE…"), command: "pack", accelerator: "CmdOrCtrl+Alt+B" },
+      { label: L("试跑（本机 Java 窗口）", "Playtest (Local Java Window)"), command: "quickrun", accelerator: "F7" },
+      { label: L("停止试跑", "Stop Playtest"), command: "quickrun-stop" },
       { type: "separator" },
-      { label: "在 VS Code 中打开当前脚本", command: "open-vscode", accelerator: "F8" },
-      { label: "脚本诊断（js-check）", command: "js-check" },
+      { label: L("在 VS Code 中打开当前脚本", "Open Current Script in VS Code"), command: "open-vscode", accelerator: "F8" },
+      { label: L("脚本诊断（js-check）", "Script Diagnostics (js-check)"), command: "js-check" },
       { type: "separator" },
-      { label: "打开设置", command: "open-settings", accelerator: "CmdOrCtrl+," }
+      { label: L("打开设置", "Open Settings"), command: "open-settings", accelerator: "CmdOrCtrl+," }
     ]
   };
 
   const helpMenu = {
-    label: "帮助",
+    label: L("帮助", "Help"),
     submenu: [
-      { label: "编辑器快捷键", command: "help-shortcuts" },
-      { label: "脚本 API 文档", command: "help-api-docs" },
-      { label: "关于 BWE Studio", command: "about" }
+      { label: L("编辑器快捷键", "Editor Shortcuts"), command: "help-shortcuts" },
+      { label: L("脚本 API 文档", "Script API Documentation"), command: "help-api-docs" },
+      { label: L("关于 BWE Studio", "About BWE Studio"), command: "about" }
     ]
   };
 
@@ -109,9 +112,9 @@ export function buildAppMenu({ recent = [], isMac = false } = {}) {
     template.push({
       label: "BWE Studio",
       submenu: [
-        { label: "关于 BWE Studio", command: "about" },
+        { label: L("关于 BWE Studio", "About BWE Studio"), command: "about" },
         { type: "separator" },
-        { label: "退出", role: "quit" }
+        { label: L("退出", "Quit"), role: "quit" }
       ]
     });
   }

@@ -10,8 +10,10 @@
 
 import type { ModuleInstance, RulePack } from "../core/model.ts";
 import { uid } from "../core/model.ts";
+import { text } from "../core/i18n.ts";
 import { store } from "../core/store.ts";
 import { moduleDef } from "../data/modules.ts";
+import { moduleTitle } from "../ui/terms.ts";
 
 /** 把一个对象上的模块打成包。 */
 export function packFromModules(name: string, blurb: string, modules: ModuleInstance[]): RulePack {
@@ -94,9 +96,14 @@ function identityKey(m: ModuleInstance): string {
 /** 包的一行摘要，用于列表显示。 */
 export function packSummary(pack: RulePack): string {
   const names = pack.modules
-    .map((m) => moduleDef(m.defId)?.title ?? m.defId)
+    .map((m) => {
+      const def = moduleDef(m.defId);
+      return def ? moduleTitle(def) : m.defId;
+    })
     .slice(0, 4);
-  const more = pack.modules.length > 4 ? ` 等 ${pack.modules.length} 块` : "";
+  const more = pack.modules.length > 4
+    ? text(` 等 ${pack.modules.length} 块`, ` (+${pack.modules.length} modules)`)
+    : "";
   return names.join(" + ") + more;
 }
 
@@ -104,7 +111,9 @@ export function packSummary(pack: RulePack): string {
 export function packIssues(pack: RulePack): string[] {
   const issues: string[] = [];
   for (const m of pack.modules) {
-    if (!moduleDef(m.defId)) issues.push(`包里包含未知模块：${m.defId}`);
+    if (!moduleDef(m.defId)) {
+      issues.push(text(`包里包含未知模块：${m.defId}`, `Pack contains an unknown module: ${m.defId}`));
+    }
   }
   return issues;
 }
@@ -133,7 +142,10 @@ export function builtinPacks(): RulePack[] {
   };
 
   return [
-    mk("近战追击敌人", "会追人、到近了就砍、挨打会闪、死掉给经验", [
+    mk(
+      text("近战追击敌人", "Melee Chaser"),
+      text("会追人、到近了就砍、挨打会闪、死掉给经验", "Chases the player, attacks in melee range, flashes when hit, and grants experience on death"),
+      [
       { defId: "move.follow", values: { speed: "70", detectionRange: "260" } },
       { defId: "render.sortByY" },
       { defId: "render.shadow" },
@@ -142,32 +154,49 @@ export function builtinPacks(): RulePack[] {
       { defId: "combat.onDamage" },
       { defId: "combat.onDeath", values: { experience: "10" } },
       { defId: "combat.invulnerable" }
-    ]),
-    mk("可交互的箱子", "点一下打开、播音效、给提示", [
+      ]
+    ),
+    mk(
+      text("可交互的箱子", "Interactable Chest"),
+      text("点一下打开、播音效、给提示", "Click to open, play a sound effect, and show a hint"),
+      [
       { defId: "detect.collider" },
       { defId: "render.shadow" },
-      { defId: "event.click", values: { thenCall: "打开箱子" } },
-      { defId: "event.invoke", values: { callName: "打开箱子" } },
+      { defId: "event.click", values: { thenCall: text("打开箱子", "OpenChest") } },
+      { defId: "event.invoke", values: { callName: text("打开箱子", "OpenChest") } },
       { defId: "fx.sfx" }
-    ]),
-    mk("会说话的村民", "走近按交互键就说话，头顶带提示", [
+      ]
+    ),
+    mk(
+      text("会说话的村民", "Villager NPC"),
+      text("走近按交互键就说话，头顶带提示", "Approach and press Interact to talk, with an overhead prompt"),
+      [
       { defId: "detect.collider", values: { shape: "按精灵轮廓 Sprite Bounds" } },
       { defId: "render.sortByY" },
       { defId: "render.shadow" },
-      { defId: "dialogue.interact", values: { thenCall: "闲聊" } },
-      { defId: "dialogue.bubble", values: { text: "今天天气不错。", duration: "2.5" } }
-    ]),
-    mk("伏击触发区", "玩家踏进来就关门、刷怪、震屏", [
-      { defId: "event.triggerEnter", values: { once: "开", thenCall: "发动伏击" } },
-      { defId: "event.invoke", values: { callName: "发动伏击" } },
+      { defId: "dialogue.interact", values: { thenCall: text("闲聊", "SmallTalk") } },
+      { defId: "dialogue.bubble", values: { text: text("今天天气不错。", "Nice weather today."), duration: "2.5" } }
+      ]
+    ),
+    mk(
+      text("伏击触发区", "Ambush Trigger"),
+      text("玩家踏进来就关门、刷怪、震屏", "Closes the gate, spawns enemies, and shakes the camera when the player enters"),
+      [
+      { defId: "event.triggerEnter", values: { once: "开", thenCall: text("发动伏击", "TriggerAmbush") } },
+      { defId: "event.invoke", values: { callName: text("发动伏击", "TriggerAmbush") } },
       { defId: "fx.shake" },
       { defId: "fx.sfx" }
-    ]),
-    mk("会逃跑的小动物", "玩家靠近就跑，拉开距离后停下", [
+      ]
+    ),
+    mk(
+      text("会逃跑的小动物", "Skittish Critter"),
+      text("玩家靠近就跑，拉开距离后停下", "Runs away when the player approaches and stops after reaching a safe distance"),
+      [
       { defId: "move.flee" },
       { defId: "render.shadow" },
       { defId: "render.sortByY" },
       { defId: "render.blink", values: { period: "2.4", minAlpha: "0.8" } }
-    ])
+      ]
+    )
   ];
 }

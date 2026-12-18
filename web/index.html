@@ -11,6 +11,22 @@
   <link rel="stylesheet" href="styles/app.css">
   <link rel="stylesheet" href="styles/cream.css">
   <link rel="stylesheet" href="styles/js-editor.css">
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem("bwe.language") === "en") {
+          document.documentElement.lang = "en";
+          document.documentElement.dataset.language = "en";
+          document.title = "BWE Studio — Top-Down RPG Editor";
+          // 这段脚本在 <head> 里执行，此时 body 还没解析出来，等 DOM 就绪再改启动文案。
+          document.addEventListener("DOMContentLoaded", function () {
+            var sub = document.querySelector(".boot-sub");
+            if (sub) sub.textContent = "Loading editor…";
+          });
+        }
+      } catch (e) { /* 隐私模式忽略 */ }
+    })();
+  </script>
 </head>
 
 <body>

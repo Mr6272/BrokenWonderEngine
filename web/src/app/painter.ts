@@ -12,6 +12,7 @@ import type { AssetEntry, Project, SceneObject, SceneModel } from "../core/model
 import { RUNTIME_VIEW_H, RUNTIME_VIEW_W, runtimeViewRect, scenePixelSize, totalFrames, uiSafeArea, visibleFrames } from "../core/model.ts";
 import { loadFrame } from "../data/assets.ts";
 import { canvasPalette } from "../ui/palette.ts";
+import { text } from "../core/i18n.ts";
 import type { LightSourceSpec } from "./lightMath.ts";
 
 /** 色板里的颜色是 `#rrggbb`；非法输入退回缺省，避免无效 `fillStyle` 静默变黑。 */
@@ -83,17 +84,17 @@ function numPropOf(o: SceneObject, key: string, def: number): number {
 let measureCtx: CanvasRenderingContext2D | null = null;
 
 function labelSize(o: SceneObject): { w: number; h: number } {
-  const text = propOf(o, "text") || "文字";
+  const content = propOf(o, "text") || text("文字", "Text");
   const size = numPropOf(o, "textSize", 24);
   if (!measureCtx) {
     const c = document.createElement("canvas");
     measureCtx = c.getContext("2d");
   }
-  let w = text.length * size * 0.62;
+  let w = content.length * size * 0.62;
   let h = size * 1.35;
   if (measureCtx) {
     measureCtx.font = `${size}px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif`;
-    const m = measureCtx.measureText(text);
+    const m = measureCtx.measureText(content);
     w = Math.max(4, m.width);
     h = Math.max(4, size * 1.35);
   }
@@ -265,7 +266,7 @@ export function paintUiFrame(
   g.setLineDash([]);
   g.fillStyle = "rgba(46,204,143,0.85)";
   g.font = '11px "Microsoft YaHei UI", sans-serif';
-  g.fillText("安全区 Safe Area", sa.x + 4, sa.y + 13);
+  g.fillText(text("安全区 Safe Area", "Safe Area"), sa.x + 4, sa.y + 13);
 
   // 设计分辨率外框：这是运行时等比 contain 的真实边界，越界的内容会被裁掉
   g.strokeStyle = "rgba(76,141,255,0.8)";
@@ -273,7 +274,7 @@ export function paintUiFrame(
   g.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
   g.fillStyle = "rgba(76,141,255,0.9)";
   g.font = '11px "Microsoft YaHei UI", sans-serif';
-  g.fillText(`${size.w} × ${size.h}（设计分辨率）`, a.x + 4, a.y - 5);
+  g.fillText(text(`${size.w} × ${size.h}（设计分辨率）`, `${size.w} × ${size.h} (design resolution)`), a.x + 4, a.y - 5);
   g.restore();
 }
 
@@ -408,14 +409,22 @@ export function paintRuntimeViewport(
   // 「看起来像 bug 的正确行为」必须用文案消化掉。
   const pct = Math.round(rect.fitZoom * 100);
   const base = rect.wholeMapVisible
-    ? `${RUNTIME_VIEW_W} × ${RUNTIME_VIEW_H} 窗口 · 整图可见（${pct}%）`
-    : `${RUNTIME_VIEW_W} × ${RUNTIME_VIEW_H} 视口（1:1，跟随相机时可见范围）`;
+    ? text(
+        `${RUNTIME_VIEW_W} × ${RUNTIME_VIEW_H} 窗口 · 整图可见（${pct}%）`,
+        `${RUNTIME_VIEW_W} × ${RUNTIME_VIEW_H} window · whole map visible (${pct}%)`
+      )
+    : text(
+        `${RUNTIME_VIEW_W} × ${RUNTIME_VIEW_H} 视口（1:1，跟随相机时可见范围）`,
+        `${RUNTIME_VIEW_W} × ${RUNTIME_VIEW_H} viewport (1:1 camera-follow view)`
+      );
   // 放大到 1:1 看小物件时，1280×720 的视口框会比画布本身还大，四边都在屏外。
   // 这时必须**说出来**：否则用户会以为"视口框又不见了"（这正是被报的那个 bug 的观感）。
   const cw = g.canvas.clientWidth || 800;
   const chh = g.canvas.clientHeight || 600;
   const offCanvas = a.x < -2 || a.y < -2 || b.x > cw + 2 || b.y > chh + 2;
-  const label = offCanvas ? `${base} · 已超出当前视图（缩小可看全）` : base;
+  const label = offCanvas
+    ? text(`${base} · 已超出当前视图（缩小可看全）`, `${base} · extends beyond the current view (zoom out to see all)`)
+    : base;
   // 框的左上角跑到画布外时（放大到 100% 看小物件，1280×720 的框比画布还大），
   // 标签不能跟着框一起飘出屏幕 —— 钉在画布内的可见位置，否则用户既看不到框
   // 也看不到标签，等于这个图层消失了。这就是"放大之后视口框不见了"的实际原因。
@@ -463,7 +472,7 @@ export function paintObject(
   // 位置 (x, y) 是**文字块的垂直中心**，这样在编辑器里拖起来最直观。
   // 唯一的差异：这里按屏幕缩放（zoom）换算字号，运行时按设计分辨率换算。
   if (isLabelObject(o)) {
-    const text = propOf(o, "text") || "（空文字）";
+    const content = propOf(o, "text") || text("（空文字）", "(empty text)");
     const sizePx = numPropOf(o, "textSize", 24);
     const color = propOf(o, "textColor") || "#e6edf7";
     const align = (propOf(o, "textAlign") || "left").toLowerCase();
@@ -477,7 +486,7 @@ export function paintObject(
         ? centered.x + w / 2
         : centered.x - w / 2;
     g.fillStyle = color;
-    g.fillText(text, Math.round(anchorX), Math.round(centered.y));
+    g.fillText(content, Math.round(anchorX), Math.round(centered.y));
     g.textAlign = "left";
     g.textBaseline = "alphabetic";
 
@@ -579,7 +588,7 @@ export function paintObject(
 
   // 名称与模块数量角标
   if (pctx.showNames && zoom > 0.42) {
-    const label = o.name || "(未命名)";
+    const label = o.name || text("(未命名)", "(Untitled)");
     g.font = '11px "Microsoft YaHei UI", sans-serif';
     const tw = g.measureText(label).width;
     const lx = centered.x - tw / 2;
@@ -693,14 +702,14 @@ function kindColor(kind: SceneObject["kind"]): string {
 
 function kindShort(kind: SceneObject["kind"]): string {
   switch (kind) {
-    case "ACTOR": return "角色";
-    case "PROP": return "物件";
-    case "TILE": return "地块";
-    case "ZONE": return "触发区";
-    case "SPAWN": return "出生点";
-    case "PORTAL": return "传送口";
-    case "LIGHT": return "光源";
-    default: return "对象";
+    case "ACTOR": return text("角色", "Actor");
+    case "PROP": return text("物件", "Prop");
+    case "TILE": return text("地块", "Tile");
+    case "ZONE": return text("触发区", "Trigger Area");
+    case "SPAWN": return text("出生点", "Spawn Point");
+    case "PORTAL": return text("传送口", "Portal");
+    case "LIGHT": return text("光源", "Light");
+    default: return text("对象", "Object");
   }
 }
 
@@ -726,17 +735,20 @@ export const MAX_PREVIEW_LIGHTS = 32;
 /** 画在画布右上角（屏幕坐标）的"预览只画前 N 个光源"提示。 */
 export function paintLightPreviewNotice(g: CanvasRenderingContext2D, cw: number, shown: number, total: number): void {
   if (total <= shown) return;
-  const text = `光照预览只画了最亮的 ${shown} / ${total} 盏（完整效果请用「一键烘焙」看）`;
+  const notice = text(
+    `光照预览只画了最亮的 ${shown} / ${total} 盏（完整效果请用「一键烘焙」看）`,
+    `Preview shows the brightest ${shown} / ${total} lights (use Bake Now for the full result)`
+  );
   g.save();
   g.font = '11px "Microsoft YaHei UI", sans-serif';
-  const tw = g.measureText(text).width;
+  const tw = g.measureText(notice).width;
   const x = Math.max(8, cw - tw - 18);
   const y = 10;
   g.fillStyle = "rgba(8,10,14,0.72)";
   roundRect(g, x - 8, y - 4, tw + 16, 20, 5);
   g.fill();
   g.fillStyle = "#ffd166";
-  g.fillText(text, x, y + 11);
+  g.fillText(notice, x, y + 11);
   g.restore();
 }
 
@@ -880,7 +892,7 @@ export async function drawThumb(
     g.clearRect(0, 0, boxW, boxH);
     g.fillStyle = "#f0a92b";
     g.font = '11px "Microsoft YaHei UI", sans-serif';
-    g.fillText("读不到", boxW / 2 - 18, boxH / 2);
+    g.fillText(text("读不到", "Unavailable"), boxW / 2 - 30, boxH / 2);
     return;
   }
   const scale = Math.min(boxW / img.width, boxH / img.height, 1) * (img.width < boxW ? 2 : 1);

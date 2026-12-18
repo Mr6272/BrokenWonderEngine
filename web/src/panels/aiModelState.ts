@@ -15,6 +15,7 @@
 
 import { probeModel as hostProbeModel } from "../core/host.ts";
 import type { AiModelEntry } from "../core/host.ts";
+import { text } from "../core/i18n.ts";
 
 /**
  * 模型状态的三种（加 mock 一种）语义。
@@ -55,8 +56,8 @@ export function modelStateOf(entry: AiModelEntry | null, mock: boolean): ModelSt
   if (mock || !entry) {
     return {
       kind: "mock",
-      short: "本地演示",
-      why: "本地模板回答，不发网络请求",
+      short: text("本地演示", "Local demo"),
+      why: text("本地模板回答，不发网络请求", "Local template replies; no network requests are sent"),
       cls: "flash"
     };
   }
@@ -65,10 +66,13 @@ export function modelStateOf(entry: AiModelEntry | null, mock: boolean): ModelSt
   if (entry.keyUndecryptable) {
     return {
       kind: "key-broken",
-      short: "⚠ Key 失效",
-      why:
+      short: text("⚠ Key 失效", "⚠ Key invalid"),
+      why: text(
         "你的 API Key 已加密保存，但本次启动解不开（Electron 安全存储失效）。"
         + "请重新粘贴一次 Key —— 填完立即生效。这不是你忘了填。",
+        "Your API key is stored encrypted, but it could not be decrypted on this launch (Electron secure storage is unavailable). "
+        + "Please paste the key again — it takes effect immediately. You did not forget to fill it in."
+      ),
       cls: "danger",
       needsReKey: true
     };
@@ -76,36 +80,44 @@ export function modelStateOf(entry: AiModelEntry | null, mock: boolean): ModelSt
   if (entry.needsKeyMissing) {
     return {
       kind: "needs-key",
-      short: "待填 key",
-      why: "这条模型还没有 API Key，现在发不出请求",
+      short: text("待填 key", "Key needed"),
+      why: text("这条模型还没有 API Key，现在发不出请求", "This model has no API key yet, so requests cannot be sent"),
       cls: "warn"
     };
   }
   if (!entry.ready) {
     return {
       kind: "incomplete",
-      short: "配置不全",
-      why: entry.reason || "配置不完整（检查服务地址与模型名）",
+      short: text("配置不全", "Incomplete"),
+      why: entry.reason || text("配置不完整（检查服务地址与模型名）", "Incomplete configuration (check the service URL and model name)"),
       cls: "warn"
     };
   }
   // 关键：这里是「已配置」不是「可用」——配置齐 ≠ 连得上
   return {
     kind: "configured",
-    short: "已配置",
+    short: text("已配置", "Configured"),
     why:
       entry.hasApiKey
-        ? "配置齐全，且已有 API Key；但还没测过连通性 —— 点「测试连接」可验证"
-        : "配置齐全（未检测到 API Key）；点「测试连接」可验证是否真的能连",
+        ? text(
+          "配置齐全，且已有 API Key；但还没测过连通性 —— 点「测试连接」可验证",
+          "Fully configured with an API key, but connectivity has not been tested — click “Test Connection” to verify"
+        )
+        : text(
+          "配置齐全（未检测到 API Key）；点「测试连接」可验证是否真的能连",
+          "Fully configured (no API key detected); click “Test Connection” to verify whether it really connects"
+        ),
     cls: "pro"
   };
 }
 
 /** 下拉项后缀：只说"缺什么"，不说"能不能用"。 */
 export function modelStateSuffix(entry: AiModelEntry): string {
-  if (entry.keyUndecryptable) return "Key 失效，需重新粘贴";
-  if (entry.needsKeyMissing) return "需要填 API Key";
-  if (!entry.ready) return entry.reason ? `配置不全：${truncate(entry.reason, 32)}` : "配置不全";
+  if (entry.keyUndecryptable) return text("Key 失效，需重新粘贴", "Key invalid; paste it again");
+  if (entry.needsKeyMissing) return text("需要填 API Key", "API key required");
+  if (!entry.ready) return entry.reason
+    ? text(`配置不全：${truncate(entry.reason, 32)}`, `Incomplete: ${truncate(entry.reason, 32)}`)
+    : text("配置不全", "Incomplete");
   return "";
 }
 
@@ -204,42 +216,66 @@ export interface ProbeResult {
  */
 const PROBE_COPY: Record<ProbeKind, { headline: string; next: string }> = {
   ok: {
-    headline: "连接正常",
-    next: "这条模型可以使用，直接发消息即可"
+    headline: text("连接正常", "Connected"),
+    next: text("这条模型可以使用，直接发消息即可", "This model is ready; just send a message")
   },
   auth: {
-    headline: "API Key 被拒绝",
-    next: "点下拉重新选中它，在弹出的输入框里重新填 Key"
+    headline: text("API Key 被拒绝", "API key rejected"),
+    next: text(
+      "点下拉重新选中它，在弹出的输入框里重新填 Key",
+      "Re-select this model from the dropdown and re-enter the key in the prompt"
+    )
   },
   dns: {
-    headline: "域名解析失败",
-    next: "检查「服务地址」是否写错（漏了 https:// 或域名拼错）"
+    headline: text("域名解析失败", "DNS lookup failed"),
+    next: text(
+      "检查「服务地址」是否写错（漏了 https:// 或域名拼错）",
+      "Check the service URL for typos (missing https:// or a misspelled domain)"
+    )
   },
   timeout: {
-    headline: "请求超时",
-    next: "检查本机网络 / 代理设置，或确认目标服务正在运行"
+    headline: text("请求超时", "Request timed out"),
+    next: text(
+      "检查本机网络 / 代理设置，或确认目标服务正在运行",
+      "Check your network / proxy settings, or make sure the target service is running"
+    )
   },
   network: {
-    headline: "连不上服务",
-    next: "地址或端口可能不对；确认服务已启动、端口没有写错"
+    headline: text("连不上服务", "Cannot reach service"),
+    next: text(
+      "地址或端口可能不对；确认服务已启动、端口没有写错",
+      "The address or port may be wrong; confirm the service is running and the port is correct"
+    )
   },
   http: {
-    headline: "服务返回异常状态",
-    next: "看下面的状态码与服务端日志；地址通常是对的，问题在服务侧"
+    headline: text("服务返回异常状态", "Service returned an error status"),
+    next: text(
+      "看下面的状态码与服务端日志；地址通常是对的，问题在服务侧",
+      "Check the status code and server logs below; the address is usually right and the issue is server-side"
+    )
   },
   unknown: {
-    headline: "无法确定可用性",
-    next:
+    headline: text("无法确定可用性", "Availability could not be determined"),
+    next: text(
       "探测端点与对话接口权限不同，这次结果既不能证明能用、也不能证明不能用。"
-      + "建议直接发一条短消息验证"
+      + "建议直接发一条短消息验证",
+      "The probe endpoint has different permissions from the chat endpoint, so this result proves neither that it works nor that it does not. "
+      + "Try sending a short message to verify"
+    )
   },
   unsupported: {
-    headline: "当前环境无法测试",
-    next: "网页版没有本地网络权限；用桌面客户端才能测真实连通性"
+    headline: text("当前环境无法测试", "Testing is unavailable in this environment"),
+    next: text(
+      "网页版没有本地网络权限；用桌面客户端才能测真实连通性",
+      "The web version has no local network access; use the desktop app to test real connectivity"
+    )
   },
   error: {
-    headline: "探测过程出错",
-    next: "看下面的细节；必要时把服务地址贴出来排查"
+    headline: text("探测过程出错", "Probe failed"),
+    next: text(
+      "看下面的细节；必要时把服务地址贴出来排查",
+      "Check the details below; share the service URL if you need to troubleshoot"
+    )
   }
 };
 
@@ -300,8 +336,11 @@ export async function probeModelOf(entry: AiModelEntry): Promise<ProbeResult> {
   if (entry.provider === "mock") {
     return {
       kind: "ok",
-      headline: "本地演示模型",
-      next: "它不发网络请求，无需测试；接入真实模型后才需要验证连通性",
+      headline: text("本地演示模型", "Local demo model"),
+      next: text(
+        "它不发网络请求，无需测试；接入真实模型后才需要验证连通性",
+        "It sends no network requests, so no test is needed; verify connectivity only after connecting a real model"
+      ),
       detail: "provider=mock",
       status: 0
     };
@@ -330,7 +369,7 @@ export async function probeModelOf(entry: AiModelEntry): Promise<ProbeResult> {
   if (r.detail) bits.push(r.detail);
   if (status) bits.push(`HTTP ${status}`);
   if (r.errorCode) bits.push(String(r.errorCode));
-  const detail = bits.length ? bits.join(" · ") : "（主进程没有返回更多细节）";
+  const detail = bits.length ? bits.join(" · ") : text("（主进程没有返回更多细节）", "(the host process returned no further details)");
 
   return {
     kind,

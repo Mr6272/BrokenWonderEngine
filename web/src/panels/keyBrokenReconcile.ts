@@ -18,6 +18,8 @@ export interface KeyBrokenEntry {
   id?: string;
 }
 
+import { text } from "../core/i18n.ts";
+
 export interface KeyBrokenCheck {
   /** 红条该显示的数字（= 逐条数出来的，比 count 精确） */
   shown: number;
@@ -59,16 +61,30 @@ export function reconcileKeyBroken(
   // 不一致：给一行痕，但不设计 UI（用户不该看到内部不一致）
   const bits: string[] = [];
   if (hasEntries && entriesN !== countN) {
-    bits.push(`count 说 ${countN} 条，但 entries 里有 ${entriesN} 条`);
+    bits.push(text(
+      `count 说 ${countN} 条，但 entries 里有 ${entriesN} 条`,
+      `count reports ${countN} but entries contains ${entriesN}`
+    ));
   }
   if (entryCount !== countN) {
-    bits.push(`模型清单里逐条标记了 ${entryCount} 条，但 count 说 ${countN} 条`);
+    bits.push(text(
+      `模型清单里逐条标记了 ${entryCount} 条，但 count 说 ${countN} 条`,
+      `the model list marks ${entryCount} entries individually but count reports ${countN}`
+    ));
   }
-  if (!bits.length) bits.push(`统计源不一致（逐条 ${entryCount} / count ${countN}）`);
+  if (!bits.length) {
+    bits.push(text(
+      `统计源不一致（逐条 ${entryCount} / count ${countN}）`,
+      `statistics sources disagree (per-entry ${entryCount} / count ${countN})`
+    ));
+  }
 
   return {
     shown,
     consistent: false,
-    warning: `Key 失效统计不一致：${bits.join("；")}。红条按逐条标记显示（更精确）。`
+    warning: text(
+      `Key 失效统计不一致：${bits.join("；")}。红条按逐条标记显示（更精确）。`,
+      `Key-invalid counts disagree: ${bits.join("; ")}. The banner shows the more precise per-entry count.`
+    )
   };
 }

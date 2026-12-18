@@ -23,6 +23,7 @@ import { el, button } from "../core/dom.ts";
 import { I } from "../ui/icons.ts";
 import { info, warn } from "../ui/toast.ts";
 import { store } from "../core/store.ts";
+import { text } from "../core/i18n.ts";
 import {
   knowledgeAvailable,
   knowledgeList,
@@ -64,18 +65,22 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
       el(
         "div",
         { class: "hint kb-empty" },
-        "知识库需要本地磁盘：网页版读不到 %APPDATA%，请用桌面客户端（BWE Studio.exe）。\n"
-        + "AI 的每轮沉淀只写在桌面版本机，不会上传到任何服务器。"
+        text(
+          "知识库需要本地磁盘：网页版读不到 %APPDATA%，请用桌面客户端（BWE Studio.exe）。\n"
+            + "AI 的每轮沉淀只写在桌面版本机，不会上传到任何服务器。",
+          "Project Knowledge requires local disk access. The Web editor cannot read %APPDATA%; use the desktop app (BWE Studio.exe).\n"
+            + "AI session notes are stored only on this computer and are never uploaded."
+        )
       )
     );
     return;
   }
 
   const head = el("div", { class: "row tight" });
-  head.appendChild(el("div", { class: "group-label" }, "项目知识库"));
+  head.appendChild(el("div", { class: "group-label" }, text("项目知识库", "Project Knowledge")));
   head.appendChild(el("div", { class: "spacer" }));
   // 「每轮自动沉淀」这条规则要写出来：用户否则不知道这些条目是哪来的。
-  const autoHint = el("span", { class: "kb-auto-hint" }, "每轮 AI 执行完自动记录");
+  const autoHint = el("span", { class: "kb-auto-hint" }, text("每轮 AI 执行完自动记录", "Recorded automatically after each AI run"));
   head.appendChild(autoHint);
   wrap.appendChild(head);
 
@@ -90,7 +95,10 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
       const res = await knowledgeList();
       if (!res.ok && res.error) {
         // 失败要说清原因：知识库坏了不该看起来像"空的"。
-        list.replaceChildren(el("div", { class: "hint kb-error" }, `读取知识库失败：${res.error}`));
+        list.replaceChildren(el("div", { class: "hint kb-error" }, text(
+          `读取知识库失败：${res.error}`,
+          `Failed to load Project Knowledge: ${res.error}`
+        )));
         return;
       }
       lastProjects = res.projects;
@@ -101,7 +109,10 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
       if (activeKey) await renderDetail(activeKey);
       else renderDetailEmpty();
     } catch (e) {
-      list.replaceChildren(el("div", { class: "hint kb-error" }, `读取知识库失败：${(e as Error).message}`));
+      list.replaceChildren(el("div", { class: "hint kb-error" }, text(
+        `读取知识库失败：${(e as Error).message}`,
+        `Failed to load Project Knowledge: ${(e as Error).message}`
+      )));
     }
   }
 
@@ -112,8 +123,12 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
         el(
           "div",
           { class: "hint kb-empty" },
-          "还没有任何项目沉淀。\n"
-          + "在编辑器里打开工程并让 AI 跑一轮，这一轮就会自动记进来（改了什么脚本、什么被拒绝、结论是什么）。"
+          text(
+            "还没有任何项目沉淀。\n"
+              + "在编辑器里打开工程并让 AI 跑一轮，这一轮就会自动记进来（改了什么脚本、什么被拒绝、结论是什么）。",
+            "No project history yet.\n"
+              + "Open a project and run one AI session; the summary, edits, rejected actions, and conclusions are recorded automatically."
+          )
         )
       );
       return;
@@ -123,7 +138,7 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
       const row = el("button", {
         type: "button",
         class: "kb-row" + (p.key === activeKey ? " active" : ""),
-        title: p.file || `${p.name}（无磁盘路径）`
+        title: p.file || text(`${p.name}（无磁盘路径）`, `${p.name} (no disk path)`)
       });
       row.dataset.kbKey = p.key;
 
@@ -135,10 +150,13 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
         const hash = p.key.split("-").pop() ?? "";
         row.appendChild(el("span", { class: "kb-row-hash" }, `#${hash.slice(0, 4)}`));
       } else {
-        row.appendChild(el("span", { class: "kb-row-hash" }, "本地"));
+        row.appendChild(el("span", { class: "kb-row-hash" }, text("本地", "Local")));
       }
 
-      const meta = el("span", { class: "kb-row-meta" }, `${p.roundCount} 轮 · ${p.pointCount} 条`);
+      const meta = el("span", { class: "kb-row-meta" }, text(
+        `${p.roundCount} 轮 · ${p.pointCount} 条`,
+        `${p.roundCount} run(s) · ${p.pointCount} note(s)`
+      ));
       row.appendChild(meta);
 
       row.addEventListener("click", () => {
@@ -155,18 +173,18 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
       const foot = el("div", { class: "row tight kb-foot" });
       foot.appendChild(
         button(
-          "打开知识库文件夹",
+          text("打开知识库文件夹", "Open Knowledge Folder"),
           () => {
             void (async () => {
               const r = await knowledgeRootPath();
               if (!r) {
-                warn("拿不到知识库目录");
+                warn(text("拿不到知识库目录", "Could not resolve the knowledge directory"));
                 return;
               }
               // 走已有的「在资源管理器里显示」通道（网页版没有，按可选调用）
               const h = (window as unknown as { bweHost?: { revealInExplorer?: (p: string) => Promise<void> } }).bweHost;
               if (h?.revealInExplorer) void h.revealInExplorer(r);
-              else info(`知识库目录：${r}`);
+              else info(text(`知识库目录：${r}`, `Knowledge directory: ${r}`));
             })();
           },
           { size: "sm", variant: "ghost", iconPath: I.explorer, title: root }
@@ -178,18 +196,24 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
 
   function renderDetailEmpty(): void {
     detail.replaceChildren();
-    detail.appendChild(el("div", { class: "hint" }, "选一个项目，看它沉淀了什么。"));
+    detail.appendChild(el("div", { class: "hint" }, text(
+      "选一个项目，看它沉淀了什么。",
+      "Select a project to inspect its recorded history."
+    )));
   }
 
   async function renderDetail(key: string): Promise<void> {
     detail.replaceChildren();
-    const loading = el("div", { class: "hint" }, "读取中…");
+    const loading = el("div", { class: "hint" }, text("读取中…", "Loading…"));
     detail.appendChild(loading);
     try {
       const res = await knowledgeProject(key, 80);
       detail.replaceChildren();
       if (!res.ok && res.error) {
-        detail.appendChild(el("div", { class: "hint kb-error" }, `读取失败：${res.error}`));
+        detail.appendChild(el("div", { class: "hint kb-error" }, text(
+          `读取失败：${res.error}`,
+          `Load failed: ${res.error}`
+        )));
         return;
       }
       const project = lastProjects.find((p) => p.key === key);
@@ -198,9 +222,18 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
       const headBox = el("div", { class: "kb-detail-head" });
       headBox.appendChild(el("div", { class: "kb-detail-name" }, project?.name ?? idx.name ?? key));
       const facts: string[] = [];
-      if (project?.file || idx.file) facts.push(`工程文件：${project?.file || idx.file}`);
-      else facts.push("无磁盘路径（示例/未保存工程，只按工程名归档）");
-      facts.push(`累计 ${res.rounds.length} 轮（显示上限 80）· 最近更新 ${String(idx.updatedAt ?? "—").replace("T", " ").slice(0, 16)}`);
+      if (project?.file || idx.file) {
+        facts.push(text(`工程文件：${project?.file || idx.file}`, `Project file: ${project?.file || idx.file}`));
+      } else {
+        facts.push(text(
+          "无磁盘路径（示例/未保存工程，只按工程名归档）",
+          "No disk path (example or unsaved project; archived by project name only)"
+        ));
+      }
+      facts.push(text(
+        `累计 ${res.rounds.length} 轮（显示上限 80）· 最近更新 ${String(idx.updatedAt ?? "—").replace("T", " ").slice(0, 16)}`,
+        `${res.rounds.length} run(s) total (latest 80 shown) · updated ${String(idx.updatedAt ?? "—").replace("T", " ").slice(0, 16)}`
+      ));
       headBox.appendChild(el("div", { class: "hint" }, facts.join("\n")));
       detail.appendChild(headBox);
 
@@ -209,8 +242,12 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
           el(
             "div",
             { class: "hint" },
-            "这个项目还没有可读的记录。\n"
-            + "注意：坏行会被跳过（JSONL 容错），所以「这里显示的条数少于 index 的 roundCount」是正常的。"
+            text(
+              "这个项目还没有可读的记录。\n"
+                + "注意：坏行会被跳过（JSONL 容错），所以「这里显示的条数少于 index 的 roundCount」是正常的。",
+              "This project has no readable records yet.\n"
+                + "Malformed JSONL lines are skipped, so fewer visible records than the index roundCount is expected."
+            )
           )
         );
         return;
@@ -221,7 +258,10 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
       detail.appendChild(roundsBox);
     } catch (e) {
       detail.replaceChildren();
-      detail.appendChild(el("div", { class: "hint kb-error" }, `读取失败：${(e as Error).message}`));
+      detail.appendChild(el("div", { class: "hint kb-error" }, text(
+        `读取失败：${(e as Error).message}`,
+        `Load failed: ${(e as Error).message}`
+      )));
     }
   }
 
@@ -230,20 +270,23 @@ export function renderKnowledgePanel(host: HTMLElement, onRepaint?: () => void):
     const row = el("div", { class: "kb-round-head" });
     // 时间显示到分钟就够（秒对用户没有意义，反而占地方）
     row.appendChild(el("span", { class: "kb-round-time" }, String(r.at ?? "").replace("T", " ").slice(0, 16)));
-    row.appendChild(el("span", { class: "kb-round-sum" }, r.summary || "（无概括）"));
+    row.appendChild(el("span", { class: "kb-round-sum" }, r.summary || text("（无概括）", "(No summary)")));
     if (r.stopReason) {
       // 异常收尾要显眼：这些轮往往"没正常完成"，是下次要避开的形态
       const tag = el("span", { class: "kb-tag warn" }, String(r.stopReason));
       row.appendChild(tag);
     }
     if (r.meaningful === false) {
-      row.appendChild(el("span", { class: "kb-tag" }, "无要点"));
+      row.appendChild(el("span", { class: "kb-tag" }, text("无要点", "No key points")));
     }
     box.appendChild(row);
 
     const ul = el("ul", { class: "kb-points" });
     for (const p of r.points ?? []) ul.appendChild(el("li", null, p));
-    if (!r.points?.length) ul.appendChild(el("li", { class: "hint" }, "（这一轮没有提取到要点）"));
+    if (!r.points?.length) ul.appendChild(el("li", { class: "hint" }, text(
+      "（这一轮没有提取到要点）",
+      "(No key points were extracted from this run)"
+    )));
     box.appendChild(ul);
     return box;
   }

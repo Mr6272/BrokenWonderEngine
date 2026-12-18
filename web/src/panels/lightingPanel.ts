@@ -19,6 +19,7 @@
 import type { LightingModel, SceneObject } from "../core/model.ts";
 import { DEFAULT_LIGHTING, normalizeLighting } from "../core/model.ts";
 import { store } from "../core/store.ts";
+import { text } from "../core/i18n.ts";
 import { el, input, button, select, switchToggle, fieldRow, sliderWithInput, numText } from "../core/dom.ts";
 import { I } from "../ui/icons.ts";
 import { info, warn, error as toastError } from "../ui/toast.ts";
@@ -82,7 +83,7 @@ function commitSoon(): void {
   window.dispatchEvent(new CustomEvent("bwe:refresh"));
   window.clearTimeout(commitTimer);
   commitTimer = window.setTimeout(() => {
-    window.dispatchEvent(new CustomEvent("bwe:commit", { detail: { label: "改光照设置" } }));
+    window.dispatchEvent(new CustomEvent("bwe:commit", { detail: { label: text("改光照设置", "Change lighting settings") } }));
   }, COMMIT_DELAY_MS);
 }
 
@@ -95,30 +96,39 @@ export function renderLightingPanel(host: HTMLElement): void {
   const scene = store.scene;
   const project = store.project;
   if (!scene || !project) {
-    wrap.appendChild(el("div", { class: "hint" }, "还没有打开场景"));
+    wrap.appendChild(el("div", { class: "hint" }, text("还没有打开场景", "No scene is open")));
     host.appendChild(wrap);
     return;
   }
 
   // ---------- 0) 顶部：这张场景的名字 ----------
-  wrap.appendChild(el("div", { class: "hint" }, `当前场景：${scene.name || "未命名"}　（光照设置存在这张场景上）`));
+  wrap.appendChild(el("div", { class: "hint" }, text(
+    `当前场景：${scene.name || "未命名"}　（光照设置存在这张场景上）`,
+    `Current scene: ${scene.name || "Untitled"} (lighting settings are stored on this scene)`
+  )));
 
   // ---------- 1) 总开关 ----------
   const on = scene.lighting?.enabled === true;
   const headCard = el("div", { class: "card" });
   const head = el("header");
-  head.appendChild(el("span", null, "2D 光照 Lighting 2D"));
+  head.appendChild(el("span", null, text("2D 光照 Lighting 2D", "2D Lighting")));
   headCard.appendChild(head);
   const headBody = el("div", { class: "body" });
   headBody.appendChild(
     fieldRow(
-      "启用 2D 光照",
+      text("启用 2D 光照", "Enable 2D Lighting"),
       switchToggle(on, (v) => {
         setEnabled(v);
         // 开关会改变整块面板的可见状态（关掉时下面全部灰掉），必须立刻重建
         window.dispatchEvent(new CustomEvent("bwe:refresh"));
-      }, "打开后：画布显示夜色预览，「一键烘焙」才会生效。关掉 = 白天，不产生任何光照开销"),
-      "总开关。关掉时运行时不初始化光照层、编辑器也不画预览 —— 这是「老工程画面不变」的保证"
+      }, text(
+        "打开后：画布显示夜色预览，「一键烘焙」才会生效。关掉 = 白天，不产生任何光照开销",
+        "When enabled, the canvas previews the night lighting and Bake Now becomes available. When off, the scene is rendered in daylight with no lighting cost."
+      )),
+      text(
+        "总开关。关掉时运行时不初始化光照层、编辑器也不画预览 —— 这是「老工程画面不变」的保证",
+        "Master switch. When off, the runtime does not initialize a lighting layer and the editor does not draw a preview, so older projects remain unchanged."
+      )
     )
   );
   if (!on) {
@@ -126,7 +136,10 @@ export function renderLightingPanel(host: HTMLElement): void {
       el(
         "div",
         { class: "hint" },
-        "光照现在是关的。打开它就能看到夜色预览；画布上右键「在这里放一个光源」可以放灯。"
+        text(
+          "光照现在是关的。打开它就能看到夜色预览；画布上右键「在这里放一个光源」可以放灯。",
+          "Lighting is off. Enable it to preview the night look; right-click the canvas and choose Place Light Here to add lights."
+        )
       )
     );
   }
@@ -158,84 +171,99 @@ function settingsCard(): HTMLElement {
 
   box.appendChild(
     fieldRow(
-      "模式 Mode",
+      text("模式 Mode", "Mode"),
       select(
         [
-          { value: "both", label: "烘焙 + 动态 both" },
-          { value: "baked", label: "只用烘焙贴图 baked" },
-          { value: "dynamic", label: "只用运行时动态 dynamic" }
+          { value: "both", label: text("烘焙 + 动态 both", "Baked + Dynamic") },
+          { value: "baked", label: text("只用烘焙贴图 baked", "Baked Texture Only") },
+          { value: "dynamic", label: text("只用运行时动态 dynamic", "Runtime Dynamic Only") }
         ],
         L.mode,
         {
-          hint: "baked = 只画预烘焙的贴图（最省）；dynamic = 每帧按光源重算（可移动的光）；both = 两者叠加",
+          hint: text(
+            "baked = 只画预烘焙的贴图（最省）；dynamic = 每帧按光源重算（可移动的光）；both = 两者叠加",
+            "Baked draws only the precomputed lightmap (cheapest); Dynamic recomputes lights every frame (for moving lights); Both blends the two."
+          ),
           onChange: (v) => setField("mode", v === "baked" || v === "dynamic" ? v : "both")
         }
       ),
-      "烘焙模式：贴图是静态底图，会移动的光必须选 dynamic / both"
+      text(
+        "烘焙模式：贴图是静态底图，会移动的光必须选 dynamic / both",
+        "Baked lightmaps are static; moving lights require Dynamic or Both"
+      )
     )
   );
 
   box.appendChild(
     fieldRow(
-      "环境光色 Ambient",
+      text("环境光色 Ambient", "Ambient Color"),
       input(L.ambientColor, {
-        hint: "十六进制颜色，例如 #3A4A6B（夜色蓝）",
+        hint: text("十六进制颜色，例如 #3A4A6B（夜色蓝）", "Hex color, for example #3A4A6B (night blue)"),
         onChange: (v) => setField("ambientColor", v.trim() || DEFAULT_LIGHTING.ambientColor)
       })
     )
   );
   box.appendChild(
     fieldRow(
-      "环境光强度",
+      text("环境光强度", "Ambient Intensity"),
       sliderWithInput({
         value: L.ambientIntensity,
         min: 0,
         max: 1,
         step: 0.01,
-        hint: "没有灯的地方不完全是黑的 —— 这个值就是那些地方的亮度",
+        hint: text(
+          "没有灯的地方不完全是黑的 —— 这个值就是那些地方的亮度",
+          "Areas without lights are not completely black; this controls their baseline brightness."
+        ),
         onChange: (v) => setField("ambientIntensity", v)
       })
     )
   );
   box.appendChild(
     fieldRow(
-      "压暗 Darkness",
+      text("压暗 Darkness", "Darkness"),
       sliderWithInput({
         value: L.darkness,
         min: 0,
         max: 1,
         step: 0.01,
-        hint: "整体压暗程度：0 = 白天（不压暗），0.35 是常见夜色",
+        hint: text("整体压暗程度：0 = 白天（不压暗），0.35 是常见夜色", "Overall darkening: 0 = daylight (no darkening); 0.35 is typical night lighting."),
         onChange: (v) => setField("darkness", v)
       })
     )
   );
   box.appendChild(
     fieldRow(
-      "柔化 Softness",
+      text("柔化 Softness", "Softness"),
       sliderWithInput({
         value: L.softness,
         min: 0,
         max: 128,
         step: 1,
-        hint: "光照边缘的柔和程度（世界像素）。0 = 硬边，16 比较自然",
+        hint: text(
+          "光照边缘的柔和程度（世界像素）。0 = 硬边，16 比较自然",
+          "Light edge softness in world pixels. 0 = hard edges; 16 looks natural."
+        ),
         onChange: (v) => setField("softness", v)
       })
     )
   );
   box.appendChild(
     fieldRow(
-      "采样率 Texels/px",
+      text("采样率 Texels/px", "Lightmap Resolution (texels/px)"),
       select(
         [
-          { value: "0.125", label: "0.125（极省，大图用）" },
-          { value: "0.25", label: "0.25（推荐）" },
-          { value: "0.5", label: "0.5（清晰）" },
-          { value: "1", label: "1（最清晰，很占内存）" }
+          { value: "0.125", label: text("0.125（极省，大图用）", "0.125 (very light, for large maps)") },
+          { value: "0.25", label: text("0.25（推荐）", "0.25 (recommended)") },
+          { value: "0.5", label: text("0.5（清晰）", "0.5 (sharp)") },
+          { value: "1", label: text("1（最清晰，很占内存）", "1 (sharpest, high memory)") }
         ],
         String(L.texelsPerPixel),
         {
-          hint: "1 世界像素对应几个贴图像素。越大越清晰、烘焙越慢；贴图长边超过 2048 会自动等比缩小",
+          hint: text(
+            "1 世界像素对应几个贴图像素。越大越清晰、烘焙越慢；贴图长边超过 2048 会自动等比缩小",
+            "Lightmap pixels per world pixel. Higher values are sharper but slower to bake; maps over 2048 px are scaled down automatically."
+          ),
           onChange: (v) => {
             const n = Number(v);
             setField("texelsPerPixel", Number.isFinite(n) && n > 0 ? n : DEFAULT_LIGHTING.texelsPerPixel);
@@ -246,10 +274,13 @@ function settingsCard(): HTMLElement {
   );
   box.appendChild(
     fieldRow(
-      "动态帧率",
+      text("动态帧率", "Dynamic Refresh Rate"),
       input(numText(L.dynamicFps), {
         numeric: true,
-        hint: "运行时每秒钟最多重算几次动态光照。15 够用，手机上可以更低",
+        hint: text(
+          "运行时每秒钟最多重算几次动态光照。15 够用，手机上可以更低",
+          "Maximum dynamic lighting updates per second at runtime. 15 is sufficient; lower values work well on mobile."
+        ),
         onChange: (v) => {
           const n = Number(v);
           if (Number.isFinite(n) && n > 0) setField("dynamicFps", Math.max(1, Math.min(60, Math.round(n))));
@@ -259,10 +290,13 @@ function settingsCard(): HTMLElement {
   );
   box.appendChild(
     fieldRow(
-      "动态光源上限",
+      text("动态光源上限", "Max Dynamic Lights"),
       input(numText(L.maxDynamicLights), {
         numeric: true,
-        hint: "运行时最多同时算几盏动态光（性能上限，超出按亮度裁掉）",
+        hint: text(
+          "运行时最多同时算几盏动态光（性能上限，超出按亮度裁掉）",
+          "Maximum dynamic lights evaluated at once. Additional lights are culled by brightness."
+        ),
         onChange: (v) => {
           const n = Number(v);
           if (Number.isFinite(n) && n >= 0) setField("maxDynamicLights", Math.max(0, Math.min(64, Math.round(n))));
@@ -271,7 +305,7 @@ function settingsCard(): HTMLElement {
     )
   );
 
-  return cardBox("光照参数 Settings", box, I.light);
+  return cardBox(text("光照参数 Settings", "Lighting Settings"), box, I.light);
 }
 
 // ============================================================================
@@ -289,7 +323,7 @@ function bakeCard(): HTMLElement {
   const dynamicOnly = scene?.lighting?.mode === "dynamic";
 
   const bakeBtn = button(
-    baking ? "烘焙中…" : "一键烘焙 Bake Now",
+    baking ? text("烘焙中…", "Baking…") : text("一键烘焙 Bake Now", "Bake Now"),
     () => {
       void runBake();
     },
@@ -297,8 +331,14 @@ function bakeCard(): HTMLElement {
       variant: "primary",
       iconPath: I.light,
       title: dynamicOnly
-        ? "当前模式是「只用运行时动态 dynamic」：烘焙产物不会被任何一帧用到。要烘焙请把上面的模式切到「烘焙 + 动态 both」或「只用烘焙图 baked」"
-        : "把这张场景的光照算成一张贴图存进工程素材。之后导出/运行直接用这张图 —— 游戏里就是你现在看到的效果",
+        ? text(
+            "当前模式是「只用运行时动态 dynamic」：烘焙产物不会被任何一帧用到。要烘焙请把上面的模式切到「烘焙 + 动态 both」或「只用烘焙图 baked」",
+            "The current mode is Runtime Dynamic Only, which never reads a baked lightmap. Switch Mode to Baked + Dynamic or Baked Texture Only to bake."
+          )
+        : text(
+            "把这张场景的光照算成一张贴图存进工程素材。之后导出/运行直接用这张图 —— 游戏里就是你现在看到的效果",
+            "Precompute this scene's lighting into a texture stored with the project. Exports and runtime use it directly, matching the preview here."
+          ),
       disabled: baking || dynamicOnly
     }
   );
@@ -315,8 +355,11 @@ function bakeCard(): HTMLElement {
     const why = el(
       "div",
       { class: "hint" },
-      "⚠ 当前模式是「只用运行时动态 dynamic」，烘焙不会生效（运行时不读烘焙图）。" +
-        "要烘焙请把上面对「模式」切到「烘焙 + 动态 both」或「只用烘焙图 baked」。"
+      text(
+        "⚠ 当前模式是「只用运行时动态 dynamic」，烘焙不会生效（运行时不读烘焙图）。" +
+          "要烘焙请把上面对「模式」切到「烘焙 + 动态 both」或「只用烘焙图 baked」。",
+        "⚠ The current mode is Runtime Dynamic Only, so baking has no effect because the runtime ignores baked lightmaps. Switch Mode to Baked + Dynamic or Baked Texture Only."
+      )
     );
     why.style.color = "var(--warn, #f0a92b)";
     box.appendChild(why);
@@ -325,16 +368,22 @@ function bakeCard(): HTMLElement {
   // 上次烘焙的信息（来自工程数据，不是内存态 —— 重开工程也看得到）
   if (lmap) {
     const when = lmap.bakedAt ? new Date(lmap.bakedAt) : null;
-    const whenText = when && !Number.isNaN(when.getTime()) ? when.toLocaleString() : "时间未知";
+    const whenText = when && !Number.isNaN(when.getTime()) ? when.toLocaleString() : text("时间未知", "Unknown time");
     box.appendChild(
       el(
         "div",
         { class: "hint" },
-        `上次烘焙：${lmap.texW}×${lmap.texH} 贴图 · ${lmap.lights} 盏灯 · 覆盖 ${lmap.w}×${lmap.h} 世界像素 · ${whenText}`
+        text(
+          `上次烘焙：${lmap.texW}×${lmap.texH} 贴图 · ${lmap.lights} 盏灯 · 覆盖 ${lmap.w}×${lmap.h} 世界像素 · ${whenText}`,
+          `Last baked: ${lmap.texW}×${lmap.texH} texture · ${lmap.lights} light(s) · covers ${lmap.w}×${lmap.h} world pixels · ${whenText}`
+        )
       )
     );
   } else {
-    box.appendChild(el("div", { class: "hint" }, "还没有烘焙过。点上面的按钮，或先放几盏灯。"));
+    box.appendChild(el("div", { class: "hint" }, text(
+      "还没有烘焙过。点上面的按钮，或先放几盏灯。",
+      "No lightmap has been baked yet. Click the button above or add some lights first."
+    )));
   }
 
   // 本次（内存里）的统计：只有刚点完才显示，让人知道刚才那一下做了什么
@@ -345,14 +394,23 @@ function bakeCard(): HTMLElement {
       el(
         "div",
         { class: "hint" },
-        `本次：贴图 ${lastBake.texW}×${lastBake.texH}（采样率 ${lastBake.sEff.toFixed(3)}）` +
-          ` · 光源 ${lastBake.lights} 盏` +
-          (lastBake.dynamicSkipped ? `（另有 ${lastBake.dynamicSkipped} 盏动态光已排除）` : "") +
-          ` · 计算 ${Math.round(lastBake.ms)} ms`
+        text(
+          `本次：贴图 ${lastBake.texW}×${lastBake.texH}（采样率 ${lastBake.sEff.toFixed(3)}）` +
+            ` · 光源 ${lastBake.lights} 盏` +
+            (lastBake.dynamicSkipped ? `（另有 ${lastBake.dynamicSkipped} 盏动态光已排除）` : "") +
+            ` · 计算 ${Math.round(lastBake.ms)} ms`,
+          `This bake: ${lastBake.texW}×${lastBake.texH} texture (${lastBake.sEff.toFixed(3)} texels/px)` +
+            ` · ${lastBake.lights} light(s)` +
+            (lastBake.dynamicSkipped ? ` (${lastBake.dynamicSkipped} dynamic light(s) excluded)` : "") +
+            ` · ${Math.round(lastBake.ms)} ms`
+        )
       )
     );
     if (lastBake.removedOld > 0) {
-      st.appendChild(el("div", { class: "hint" }, `已合并掉上一次的烘焙贴图 ${lastBake.removedOld} 张（素材库不会越烘越多）`));
+      st.appendChild(el("div", { class: "hint" }, text(
+        `已合并掉上一次的烘焙贴图 ${lastBake.removedOld} 张（素材库不会越烘越多）`,
+        `Replaced ${lastBake.removedOld} previous baked lightmap(s), so the asset library does not grow with every bake`
+      )));
     }
     if (lastBake.warnings.length) {
       const warnBox = el("div", { class: "col" });
@@ -368,7 +426,7 @@ function bakeCard(): HTMLElement {
     box.appendChild(st);
   }
 
-  return cardBox("烘焙 Bake", box, I.light);
+  return cardBox(text("烘焙 Bake", "Bake"), box, I.light);
 }
 
 /** 真的跑一次烘焙。失败一律 toast + 面板提示，不抛异常。 */
@@ -376,19 +434,31 @@ async function runBake(): Promise<void> {
   if (baking) return;
   const scene = store.scene;
   if (!scene) {
-    toastError("没有打开场景");
+    toastError(text("没有打开场景", "No scene is open"));
     return;
   }
   if (!scene.lighting || scene.lighting.enabled !== true) {
     // 明确提示，而不是静默什么都不做（用户会以为按钮坏了）
-    warn("光照总开关关着：先打开上面的「启用 2D 光照」，再烘焙");
-    info("烘焙产物只有运行时启用光照才会被用上，所以关着时不做无意义的计算");
+    warn(text(
+      "光照总开关关着：先打开上面的「启用 2D 光照」，再烘焙",
+      "Lighting is disabled. Enable 2D Lighting above before baking."
+    ));
+    info(text(
+      "烘焙产物只有运行时启用光照才会被用上，所以关着时不做无意义的计算",
+      "Baked lightmaps are only used when lighting is enabled, so no bake was run."
+    ));
     return;
   }
   // 命令面板等入口绕过了灰掉的按钮，所以这里再挡一次（与 lightBake.ts 的判断保持同一句话）
   if (scene.lighting.mode === "dynamic") {
-    warn("当前模式是「只用运行时动态 dynamic」：烘焙产物不会被用到，请先切到 baked 或 both");
-    info("想保留动态光：把它们勾上「烘焙时排除（动态光）」，模式改成 baked / both 即可");
+    warn(text(
+      "当前模式是「只用运行时动态 dynamic」：烘焙产物不会被用到，请先切到 baked 或 both",
+      "The current mode is Runtime Dynamic Only, which does not use a baked lightmap. Switch to Baked or Both first."
+    ));
+    info(text(
+      "想保留动态光：把它们勾上「烘焙时排除（动态光）」，模式改成 baked / both 即可",
+      "To keep moving lights, mark them Exclude from Bake (Dynamic) and use Baked or Both mode."
+    ));
     return;
   }
 
@@ -397,19 +467,26 @@ async function runBake(): Promise<void> {
   try {
     const out = await bakeSceneLighting(scene, store.project);
     if (!out.ok) {
-      toastError(`烘焙失败：${out.error}`);
+      toastError(text(`烘焙失败：${out.error}`, `Bake failed: ${out.error}`));
       return;
     }
     lastBake = out;
     const warnCount = out.warnings.length;
     info(
-      `烘焙完成：${out.texW}×${out.texH} 贴图，${out.lights} 盏灯，${Math.round(out.ms)} ms` +
-        (warnCount ? `（${warnCount} 条提醒，见面板）` : "")
+      text(
+        `烘焙完成：${out.texW}×${out.texH} 贴图，${out.lights} 盏灯，${Math.round(out.ms)} ms` +
+          (warnCount ? `（${warnCount} 条提醒，见面板）` : ""),
+        `Bake complete: ${out.texW}×${out.texH} texture, ${out.lights} light(s), ${Math.round(out.ms)} ms` +
+          (warnCount ? ` (${warnCount} warning(s), see panel)` : "")
+      )
     );
     for (const w of out.warnings) warn(w);
   } catch (e) {
     // bakeSceneLighting 内部已经兜了一层，这里是最后一道（例如 refresh 监听器抛出）
-    toastError(`烘焙失败：${e instanceof Error ? e.message : String(e)}`);
+    toastError(text(
+      `烘焙失败：${e instanceof Error ? e.message : String(e)}`,
+      `Bake failed: ${e instanceof Error ? e.message : String(e)}`
+    ));
   } finally {
     baking = false;
     window.dispatchEvent(new CustomEvent("bwe:refresh"));
@@ -424,7 +501,7 @@ function lightsCard(): HTMLElement {
   box.style.marginTop = "10px";
   const scene = store.scene;
   const project = store.project;
-  if (!scene || !project) return cardBox("光源清单 Lights", box, I.light);
+  if (!scene || !project) return cardBox(text("光源清单 Lights", "Lights"), box, I.light);
 
   // ★ 走 lightMath 的采集函数：清单、烘焙、画布预览三处读的是**同一套** §3.3 规则。
   //   自己在这里再写一遍「模块优先于 props」，迟早出现"清单显示 200、烘焙按 140 算"。
@@ -432,9 +509,12 @@ function lightsCard(): HTMLElement {
   if (!lights.length) {
     box.appendChild(
       el("div", { class: "hint" },
-        "这张场景还没有光源。在画布空白处右键 →「在这里放一个光源」，或用「模块」页给火把/路灯挂一个 render.light 模块。")
+        text(
+          "这张场景还没有光源。在画布空白处右键 →「在这里放一个光源」，或用「模块」页给火把/路灯挂一个 render.light 模块。",
+          "This scene has no lights. Right-click empty canvas space and choose Place Light Here, or add a render.light module to a torch or streetlamp."
+        ))
     );
-    return cardBox("光源清单 Lights", box, I.light);
+    return cardBox(text("光源清单 Lights", "Lights"), box, I.light);
   }
 
   // 对象索引：从光源 id 找回 SceneObject（选中、定位都要它）
@@ -444,7 +524,10 @@ function lightsCard(): HTMLElement {
   // 概况：几盏烘焙几盏动态
   const baked = lights.filter((l) => !l.dynamic).length;
   const dyn = lights.length - baked;
-  box.appendChild(el("div", { class: "hint" }, `共 ${lights.length} 盏：烘焙 ${baked} 盏 · 动态 ${dyn} 盏（动态光不进贴图）`));
+  box.appendChild(el("div", { class: "hint" }, text(
+    `共 ${lights.length} 盏：烘焙 ${baked} 盏 · 动态 ${dyn} 盏（动态光不进贴图）`,
+    `${lights.length} light(s): ${baked} baked · ${dyn} dynamic (dynamic lights are not included in the lightmap)`
+  )));
 
   const list = el("div", { class: "col" });
   list.style.gap = "3px";
@@ -462,14 +545,14 @@ function lightsCard(): HTMLElement {
       row.style.borderColor = "var(--accent)";
       row.style.background = "color-mix(in srgb, var(--accent) 12%, transparent)";
     }
-    row.title = "点一下选中这盏光并把它移到画布中央";
+    row.title = text("点一下选中这盏光并把它移到画布中央", "Click to select this light and center it on the canvas");
 
     // 颜色块：光源颜色是最直观的标识
     const sw = el("span");
     sw.style.cssText = `width:10px;height:10px;border-radius:50%;flex:0 0 auto;border:1px solid rgba(255,255,255,.3);background:${l.color ?? "#FFC978"}`;
     row.appendChild(sw);
 
-    const name = el("span", null, obj?.name || "光源");
+    const name = el("span", null, obj?.name || text("光源", "Light"));
     name.style.flex = "1";
     name.style.fontSize = "12px";
     name.style.overflow = "hidden";
@@ -481,7 +564,10 @@ function lightsCard(): HTMLElement {
       "span",
       { class: "muted" },
       `${Math.round(Number(l.x) || 0)},${Math.round(Number(l.y) || 0)}　r${Math.round(Number(l.radius) || 0)}　` +
-        `${l.type === "spot" ? "聚光" : "点光"}　${l.dynamic ? "动态" : "烘焙"}`
+        text(
+          `${l.type === "spot" ? "聚光" : "点光"}　${l.dynamic ? "动态" : "烘焙"}`,
+          `${l.type === "spot" ? "Spot" : "Point"} · ${l.dynamic ? "Dynamic" : "Baked"}`
+        )
     );
     meta.style.fontSize = "11px";
     meta.style.flex = "0 0 auto";
@@ -494,7 +580,10 @@ function lightsCard(): HTMLElement {
         // 用 bwe:focus-object 让 editor 侧做"居中 + 重画"，面板不用持有画布引用。
         window.dispatchEvent(new CustomEvent("bwe:focus-object", { detail: { id: obj.id, x: obj.x, y: obj.y } }));
       } else {
-        warn("这盏光的对象已经不在了（可能刚被删掉），刷新面板后再试");
+        warn(text(
+          "这盏光的对象已经不在了（可能刚被删掉），刷新面板后再试",
+          "The object for this light no longer exists (it may have been deleted). Refresh the panel and try again."
+        ));
       }
     });
     list.appendChild(row);
@@ -502,15 +591,15 @@ function lightsCard(): HTMLElement {
   box.appendChild(list);
 
   box.appendChild(
-    button("全部选中并框住", () => {
+    button(text("全部选中并框住", "Select All and Frame"), () => {
       const objs = lights.map((l) => byId.get(l.id)).filter((o): o is SceneObject => !!o);
       if (!objs.length) return;
       store.selectMany(objs);
-      info(`已选中 ${objs.length} 盏光`);
+      info(text(`已选中 ${objs.length} 盏光`, `Selected ${objs.length} light(s)`));
     }, { size: "sm", variant: "ghost" })
   );
 
-  return cardBox("光源清单 Lights", box, I.light);
+  return cardBox(text("光源清单 Lights", "Lights"), box, I.light);
 }
 
 /** 统一卡片外壳（与 inspector.ts 的 cardBox 同款；面板间保持一致视觉）。 */

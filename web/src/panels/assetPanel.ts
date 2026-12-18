@@ -20,7 +20,6 @@ import {
   importFiles,
   importSequenceSet,
   deleteAsset,
-  assetKindShort,
   invalidateAsset,
   loadFrame,
   checkAssetHealth
@@ -29,6 +28,8 @@ import { drawThumb, forgetPicture } from "../app/painter.ts";
 import { emptyState, el, input, button, iconButton, numText } from "../core/dom.ts";
 import { I } from "../ui/icons.ts";
 import { error, info, modal, ok, confirmDialog, contextMenu } from "../ui/toast.ts";
+import { text } from "../core/i18n.ts";
+import { assetKindLabel } from "../ui/terms.ts";
 
 let filterKind: "all" | "IMAGE" | "SEQUENCE" | "ATLAS" | "AUDIO" = "all";
 let searchText = "";
@@ -73,39 +74,48 @@ export function renderAssetPanel(host: HTMLElement): void {
   });
 
   actions.appendChild(
-    button("导入精灵", () => filePicker.click(), {
+    button(text("导入精灵", "Import Sprites"), () => filePicker.click(), {
       variant: "primary",
       size: "sm",
       iconPath: I.sprite,
-      title: "一次可选多张，每张算一条素材（Ctrl / Shift 多选）"
+      title: text(
+        "一次可选多张，每张算一条素材（Ctrl / Shift 多选）",
+        "Select multiple images at once; each becomes a separate asset (Ctrl / Shift)"
+      )
     })
   );
   actions.appendChild(
-    button("导入序列帧", () => seqPicker.click(), {
+    button(text("导入序列帧", "Import Sequence"), () => seqPicker.click(), {
       size: "sm",
       iconPath: I.sheet,
-      title: "选中一组图，例如 待机1.png 待机2.png，会自动合成一条动画"
+      title: text(
+        "选中一组图，例如 待机1.png 待机2.png，会自动合成一条动画",
+        "Select a group of images such as idle1.png and idle2.png to combine them into one animation"
+      )
     })
   );
   actions.appendChild(
-    button("导入图集", () => openAtlasImport(), {
+    button(text("导入图集", "Import Atlas"), () => openAtlasImport(), {
       size: "sm",
       iconPath: I.atlas,
-      title: "一张大图按行列切成多帧"
+      title: text("一张大图按行列切成多帧", "Slice one sprite sheet into frames by columns and rows")
     })
   );
   actions.appendChild(
-    button("检查完整性", () => checkIntegrity(), {
+    button(text("检查完整性", "Check Integrity"), () => checkIntegrity(), {
       size: "sm",
       iconPath: I.health,
-      title: "检测素材文件是否缺失或无法加载"
+      title: text(
+        "检测素材文件是否缺失或无法加载",
+        "Check whether asset files are missing or fail to load"
+      )
     })
   );
   wrap.appendChild(actions);
 
   // ---- 搜索与筛选 ----
   const s = input(searchText, {
-    placeholder: "搜索素材名 / 类型",
+    placeholder: text("搜索素材名 / 类型", "Search asset names or types"),
     onChange: (v) => {
       searchText = v;
       renderGrid(grid);
@@ -117,11 +127,11 @@ export function renderAssetPanel(host: HTMLElement): void {
   wrap.appendChild(s);
 
   const kinds: { v: typeof filterKind; label: string }[] = [
-    { v: "all", label: "全部" },
-    { v: "IMAGE", label: "精灵" },
-    { v: "SEQUENCE", label: "序列帧" },
-    { v: "ATLAS", label: "图集" },
-    { v: "AUDIO", label: "音频" }
+    { v: "all", label: text("全部", "All") },
+    { v: "IMAGE", label: text("精灵", "Sprites") },
+    { v: "SEQUENCE", label: text("序列帧", "Sequences") },
+    { v: "ATLAS", label: text("图集", "Atlases") },
+    { v: "AUDIO", label: text("音频", "Audio") }
   ];
   const seg = el("div", { class: "segmented" });
   seg.style.marginTop = "6px";
@@ -189,11 +199,14 @@ export function renderAssetPanel(host: HTMLElement): void {
 function afterImport(added: number, skipped: number, message?: string): void {
   if (added > 0) {
     store.markDirty();
-    ok(`导入 ${added} 个素材${skipped > 0 ? `（跳过重复 ${skipped} 个）` : ""}`);
+    ok(text(
+      `导入 ${added} 个素材${skipped > 0 ? `（跳过重复 ${skipped} 个）` : ""}`,
+      `Imported ${added} asset${added === 1 ? "" : "s"}${skipped > 0 ? ` (${skipped} duplicate${skipped === 1 ? "" : "s"} skipped)` : ""}`
+    ));
   } else if (skipped > 0) {
-    info(message ?? "这些素材已经在素材库里了");
+    info(message ?? text("这些素材已经在素材库里了", "These assets are already in the library"));
   } else {
-    error(message ?? "没有可导入的素材");
+    error(message ?? text("没有可导入的素材", "No importable assets found"));
   }
   refreshAllPanels();
 }
@@ -210,11 +223,19 @@ function renderGrid(grid: HTMLElement): void {
     grid.appendChild(
       emptyState(
         I.sprite,
-        hasAny ? "没有匹配的素材" : "素材库是空的",
         hasAny
-          ? "换一个关键词，或点上面的「全部」分类查看。"
-          : "点上面的「导入精灵」选几张图，或直接把文件拖到这里。",
-        hasAny ? undefined : button("导入精灵", () => (document.querySelector('input[type="file"]') as HTMLInputElement)?.click(), { variant: "primary", size: "sm" })
+          ? text("没有匹配的素材", "No matching assets")
+          : text("素材库是空的", "Asset library is empty"),
+        hasAny
+          ? text(
+              "换一个关键词，或点上面的「全部」分类查看。",
+              "Try another keyword or select All above to browse every asset."
+            )
+          : text(
+              "点上面的「导入精灵」选几张图，或直接把文件拖到这里。",
+              "Click Import Sprites above to choose images, or drag files here."
+            ),
+        hasAny ? undefined : button(text("导入精灵", "Import Sprites"), () => (document.querySelector('input[type="file"]') as HTMLInputElement)?.click(), { variant: "primary", size: "sm" })
       )
     );
     // 空状态在网格里要横跨整行
@@ -245,28 +266,37 @@ function assetCell(a: AssetEntry): HTMLElement {
 
   const nm = el("div", { class: "name" }, a.name);
   nm.title = a.name;
-  const meta = el("div", { class: "meta" }, `${assetKindShort(a.kind)}${a.kind === "SEQUENCE" ? ` ${a.frameCount ?? 1}帧` : ""}`);
+  const meta = el("div", { class: "meta" }, `${assetKindLabel(a.kind, true)}${a.kind === "SEQUENCE" ? text(` ${a.frameCount ?? 1}帧`, ` · ${a.frameCount ?? 1} frames`) : ""}`);
 
   // 使用统计
   const usedObjs = (store.scene?.objects ?? []).filter((o) => o.assetId === a.id);
   const usedLine = el("div", { class: "meta", style: { marginTop: "2px" } });
   if (usedObjs.length) {
-    usedLine.textContent = `已被 ${usedObjs.length} 个对象使用`;
+    usedLine.textContent = text(
+      `已被 ${usedObjs.length} 个对象使用`,
+      `Used by ${usedObjs.length} object${usedObjs.length === 1 ? "" : "s"}`
+    );
     usedLine.style.color = "var(--ok)";
     usedLine.style.cursor = "pointer";
-    usedLine.title = "点击选中画布上所有使用这个素材的对象";
+    usedLine.title = text(
+      "点击选中画布上所有使用这个素材的对象",
+      "Click to select all objects in the canvas that use this asset"
+    );
     usedLine.addEventListener("click", (e) => {
       e.stopPropagation();
       if (!store.scene) return;
       store.selectMany(usedObjs);
       window.dispatchEvent(new CustomEvent("bwe:open-modules"));
       // 切到左栏场景页并提示
-      info(`已选中 ${usedObjs.length} 个使用「${a.name}」的对象`);
+      info(text(
+        `已选中 ${usedObjs.length} 个使用「${a.name}」的对象`,
+        `Selected ${usedObjs.length} object${usedObjs.length === 1 ? "" : "s"} using "${a.name}"`
+      ));
     });
     usedLine.addEventListener("mouseenter", () => { usedLine.style.textDecoration = "underline"; });
     usedLine.addEventListener("mouseleave", () => { usedLine.style.textDecoration = "none"; });
   } else {
-    usedLine.textContent = "未被任何对象使用";
+    usedLine.textContent = text("未被任何对象使用", "Not used by any object");
     usedLine.style.color = "var(--text-3)";
   }
 
@@ -294,16 +324,35 @@ function assetCell(a: AssetEntry): HTMLElement {
     e.preventDefault();
     choose();
     const items = [
-      { label: "打开序列帧编辑器", onClick: () => openSpriteEditor(a), disabled: a.kind === "AUDIO" },
-      { label: "放大预览", onClick: () => openAssetPreview(a) },
-      { label: "用地块画笔连续铺", onClick: () => { store.setTool("brush"); store.paintAssetId = a.id; info("已切到画笔，在画布上拖动即可连续铺地块"); }, disabled: a.kind === "AUDIO" },
+      { label: text("打开序列帧编辑器", "Open Frame Editor"), onClick: () => openSpriteEditor(a), disabled: a.kind === "AUDIO" },
+      { label: text("放大预览", "Preview"), onClick: () => openAssetPreview(a) },
+      {
+        label: text("用地块画笔连续铺", "Paint Repeatedly with Brush"),
+        onClick: () => {
+          store.setTool("brush");
+          store.paintAssetId = a.id;
+          info(text(
+            "已切到画笔，在画布上拖动即可连续铺地块",
+            "Brush selected — drag on the canvas to paint tiles continuously"
+          ));
+        },
+        disabled: a.kind === "AUDIO"
+      },
       { divider: true },
       {
-        label: "删除素材",
+        label: text("删除素材", "Delete Asset"),
         onClick: async () => {
           const used = usedObjs.length > 0;
           if (used) {
-            const yes = await confirmDialog("这个素材正在被地图使用", `「${a.name}」被当前场景的 ${usedObjs.length} 个对象引用了，删掉后这些对象会显示成占位方块。`, "仍然删除", true);
+            const yes = await confirmDialog(
+              text("这个素材正在被地图使用", "This asset is in use"),
+              text(
+                `「${a.name}」被当前场景的 ${usedObjs.length} 个对象引用了，删掉后这些对象会显示成占位方块。`,
+                `"${a.name}" is referenced by ${usedObjs.length} object${usedObjs.length === 1 ? "" : "s"} in the current scene. Those objects will show placeholder boxes after deletion.`
+              ),
+              text("仍然删除", "Delete Anyway"),
+              true
+            );
             if (!yes) return;
           }
           if (!store.project) return;
@@ -311,7 +360,7 @@ function assetCell(a: AssetEntry): HTMLElement {
           forgetPicture(a.id);
           invalidateAsset(a.id);
           store.markDirty();
-          ok(`已删除「${a.name}」`);
+          ok(text(`已删除「${a.name}」`, `Deleted "${a.name}"`));
           refreshAllPanels();
         }
       }
@@ -324,11 +373,11 @@ function assetCell(a: AssetEntry): HTMLElement {
 /** 放大预览素材：在模态框里显示原图/首帧，支持缩放。 */
 function openAssetPreview(a: AssetEntry): void {
   modal({
-    title: `预览 — ${a.name}`,
+    title: text(`预览 — ${a.name}`, `Preview — ${a.name}`),
     wide: true,
     body: () => {
       const box = el("div", { class: "col" });
-      const infoLine = el("div", { class: "hint" }, `${a.width}×${a.height} px　·　${assetKindShort(a.kind)}${a.kind === "SEQUENCE" ? ` · ${a.frameCount ?? 1} 帧` : ""}`);
+      const infoLine = el("div", { class: "hint" }, `${a.width}×${a.height} px · ${assetKindLabel(a.kind, true)}${a.kind === "SEQUENCE" ? text(` · ${a.frameCount ?? 1} 帧`, ` · ${a.frameCount ?? 1} frames`) : ""}`);
       box.appendChild(infoLine);
 
       const wrap = el("div", { class: "preview-box" });
@@ -362,16 +411,16 @@ function openAssetPreview(a: AssetEntry): void {
           if (img) g.drawImage(img.bitmap, 0, 0);
         });
       };
-      ctrl.appendChild(button("缩小 −", () => { scale = Math.max(0.25, scale - 0.25); redraw(); }, { size: "sm" }));
-      ctrl.appendChild(button("放大 ＋", () => { scale = Math.min(4, scale + 0.25); redraw(); }, { size: "sm" }));
-      ctrl.appendChild(el("span", { class: "muted" }, `缩放：${Math.round(scale * 100)}%`));
+      ctrl.appendChild(button(text("缩小 −", "Zoom Out −"), () => { scale = Math.max(0.25, scale - 0.25); redraw(); }, { size: "sm" }));
+      ctrl.appendChild(button(text("放大 ＋", "Zoom In +"), () => { scale = Math.min(4, scale + 0.25); redraw(); }, { size: "sm" }));
+      ctrl.appendChild(el("span", { class: "muted" }, text(`缩放：${Math.round(scale * 100)}%`, `Zoom: ${Math.round(scale * 100)}%`)));
       ctrl.appendChild(el("div", { class: "spacer" }));
       box.appendChild(ctrl);
 
       window.setTimeout(redraw, 10);
       return box;
     },
-    actions: [{ label: "关闭", variant: "primary", onClick: (c) => c() }]
+    actions: [{ label: text("关闭", "Close"), variant: "primary", onClick: (c) => c() }]
   });
 }
 
@@ -379,20 +428,20 @@ function openAssetPreview(a: AssetEntry): void {
 
 function openAtlasImport(): void {
   if (!store.project) {
-    error("先新建或打开一个工程");
+    error(text("先新建或打开一个工程", "Create or open a project first"));
     return;
   }
   const state = { file: null as File | null, cols: 4, rows: 4, cellW: 0, cellH: 0, imgW: 0, imgH: 0 };
 
   modal({
-    title: "导入图集 Sprite Atlas",
+    title: text("导入图集 Sprite Atlas", "Import Sprite Atlas"),
     body: (close) => {
       const box = el("div", { class: "col" });
       const fileRow = el("div", { class: "row" });
-      const fileBtn = button("选择图片…", () => picker.click(), { size: "sm", iconPath: I.import });
+      const fileBtn = button(text("选择图片…", "Choose Image…"), () => picker.click(), { size: "sm", iconPath: I.import });
       const picker = el("input", { type: "file", accept: "image/*" });
       picker.style.display = "none";
-      const fileName = el("span", { class: "hint" }, "未选择文件");
+      const fileName = el("span", { class: "hint" }, text("未选择文件", "No file selected"));
       fileRow.appendChild(fileBtn);
       fileRow.appendChild(fileName);
       box.appendChild(fileRow);
@@ -402,16 +451,16 @@ function openAtlasImport(): void {
       const rowW = el("div", { class: "field" });
       const cw = el("div", { class: "field" });
       const ch = el("div", { class: "field" });
-      colW.appendChild(el("label", null, "列数 Columns"));
+      colW.appendChild(el("label", null, text("列数 Columns", "Columns")));
       const colsI = input("4", { numeric: true, onChange: (v) => { state.cols = Math.max(1, Number(v) || 1); draw(); } });
       colW.appendChild(colsI);
-      rowW.appendChild(el("label", null, "行数 Rows"));
+      rowW.appendChild(el("label", null, text("行数 Rows", "Rows")));
       const rowsI = input("4", { numeric: true, onChange: (v) => { state.rows = Math.max(1, Number(v) || 1); draw(); } });
       rowW.appendChild(rowsI);
-      cw.appendChild(el("label", null, "单帧宽 Cell W（0 = 自动）"));
+      cw.appendChild(el("label", null, text("单帧宽 Cell W（0 = 自动）", "Cell Width (0 = auto)")));
       const cwi = input("0", { numeric: true, onChange: (v) => { state.cellW = Math.max(0, Number(v) || 0); draw(); } });
       cw.appendChild(cwi);
-      ch.appendChild(el("label", null, "单帧高 Cell H（0 = 自动）"));
+      ch.appendChild(el("label", null, text("单帧高 Cell H（0 = 自动）", "Cell Height (0 = auto)")));
       const chi = input("0", { numeric: true, onChange: (v) => { state.cellH = Math.max(0, Number(v) || 0); draw(); } });
       ch.appendChild(chi);
       grid2.appendChild(colW);
@@ -423,7 +472,10 @@ function openAtlasImport(): void {
       const preview = el("div", { class: "atlas-grid" });
       box.appendChild(preview);
 
-      const infoLine = el("div", { class: "hint" }, "选一张图后这里会显示切分预览");
+      const infoLine = el("div", { class: "hint" }, text(
+        "选一张图后这里会显示切分预览",
+        "Choose an image to preview the slicing grid"
+      ));
       box.appendChild(infoLine);
 
       const draw = () => {
@@ -466,7 +518,10 @@ function openAtlasImport(): void {
             }
           }
           preview.replaceChildren(c);
-          infoLine.textContent = `原图 ${bmp.width}×${bmp.height}　→　切成 ${cols}×${rows}，每帧 ${cwp}×${chp}px，共 ${cols * rows} 帧`;
+          infoLine.textContent = text(
+            `原图 ${bmp.width}×${bmp.height}　→　切成 ${cols}×${rows}，每帧 ${cwp}×${chp}px，共 ${cols * rows} 帧`,
+            `Source ${bmp.width}×${bmp.height} → ${cols}×${rows} grid, ${cwp}×${chp}px per frame, ${cols * rows} frames total`
+          );
         })();
       };
 
@@ -483,31 +538,31 @@ function openAtlasImport(): void {
       // 把提交逻辑挂在闭包上，供 footer 按钮调用
       (close as unknown as { __submit?: () => Promise<void> }).__submit = async () => {
         if (!state.file || !store.project) {
-          error("先选一张图片");
+          error(text("先选一张图片", "Choose an image first"));
           return;
         }
         const res = await importAtlas(store.project, state.file, state.cols, state.rows, state.cellW, state.cellH);
         if (res.added) {
           store.markDirty();
-          ok("图集已导入");
+          ok(text("图集已导入", "Atlas imported"));
           close();
           refreshAllPanels();
         } else {
-          error("图集导入失败");
+          error(text("图集导入失败", "Failed to import atlas"));
         }
       };
       return box;
     },
     actions: [
       {
-        label: "导入",
+        label: text("导入", "Import"),
         variant: "primary",
         onClick: (close) => {
           const submit = (close as unknown as { __submit?: () => Promise<void> }).__submit;
           void submit?.();
         }
       },
-      { label: "取消", variant: "ghost", onClick: (close) => close() }
+      { label: text("取消", "Cancel"), variant: "ghost", onClick: (close) => close() }
     ],
     wide: false
   });
@@ -517,7 +572,7 @@ function openAtlasImport(): void {
 
 export function openSpriteEditor(asset: AssetEntry): void {
   if (asset.kind === "AUDIO") {
-    info("音频素材没有帧可以编辑");
+    info(text("音频素材没有帧可以编辑", "Audio assets have no frames to edit"));
     return;
   }
   const total = totalFrames(asset);
@@ -534,19 +589,19 @@ export function openSpriteEditor(asset: AssetEntry): void {
   let infoEl: HTMLElement | null = null;
 
   const close = modal({
-    title: `序列帧编辑器 — ${asset.name}`,
+    title: text(`序列帧编辑器 — ${asset.name}`, `Frame Editor — ${asset.name}`),
     wide: true,
     body: (closeFn) => {
       const box = el("div", { class: "sprite-editor" });
 
       // 左：属性与统计
       const left = el("div", { class: "col" });
-      left.appendChild(el("div", { class: "group-label" }, "帧信息"));
+      left.appendChild(el("div", { class: "group-label" }, text("帧信息", "Frame Info")));
       const stat = el("div", { class: "hint" });
       infoEl = stat;
       left.appendChild(stat);
 
-      left.appendChild(el("div", { class: "group-label" }, "播放"));
+      left.appendChild(el("div", { class: "group-label" }, text("播放", "Playback")));
       const previewBox = el("div", { class: "preview-box" });
       previewCanvas = el("canvas");
       previewBox.appendChild(previewCanvas);
@@ -554,13 +609,13 @@ export function openSpriteEditor(asset: AssetEntry): void {
 
       const ctrl = el("div", { class: "row tight" });
       ctrl.appendChild(
-        button("播放", () => {
+        button(text("播放", "Play"), () => {
           state.playing = true;
           state.t0 = performance.now();
         }, { size: "sm", iconPath: I.play })
       );
       ctrl.appendChild(
-        button("暂停", () => {
+        button(text("暂停", "Pause"), () => {
           state.playing = false;
         }, { size: "sm", iconPath: I.stop })
       );
@@ -574,26 +629,26 @@ export function openSpriteEditor(asset: AssetEntry): void {
         }
       });
       const fpsField = el("div", { class: "field" });
-      fpsField.appendChild(el("label", null, "帧率 Frame Rate (fps)"));
+      fpsField.appendChild(el("label", null, text("帧率 Frame Rate (fps)", "Frame Rate (fps)")));
       fpsField.appendChild(fpsI);
       left.appendChild(fpsField);
 
       if (asset.kind !== "ATLAS") {
-        left.appendChild(el("div", { class: "group-label" }, "序列设置"));
+        left.appendChild(el("div", { class: "group-label" }, text("序列设置", "Sequence Settings")));
         const flipRow = el("div", { class: "row tight" });
         flipRow.appendChild(
-          button("整体倒序", () => {
+          button(text("整体倒序", "Reverse All"), () => {
             reorderFrames(asset, visibleFrames(asset).reverse());
-            ok("帧序已倒转");
+            ok(text("帧序已倒转", "Frame order reversed"));
             closeFn();
             openSpriteEditor(reloadAsset(asset.id));
           }, { size: "sm", iconPath: I.undo })
         );
         flipRow.appendChild(
-          button("恢复全部帧", () => {
+          button(text("恢复全部帧", "Restore All Frames"), () => {
             asset.hiddenFrames = [];
             store.markDirty();
-            ok("已恢复全部帧");
+            ok(text("已恢复全部帧", "All frames restored"));
             closeFn();
             openSpriteEditor(reloadAsset(asset.id));
           }, { size: "sm" })
@@ -604,10 +659,13 @@ export function openSpriteEditor(asset: AssetEntry): void {
       // 右：帧条
       const right = el("div", { class: "col" });
       const head = el("div", { class: "row" });
-      head.appendChild(el("div", { class: "group-label" }, "帧 Frames"));
+      head.appendChild(el("div", { class: "group-label" }, text("帧 Frames", "Frames")));
       head.appendChild(el("div", { class: "spacer" }));
       head.appendChild(
-        el("span", { class: "hint" }, "单击选中 · 右键单帧操作 · 拖拽可调帧序")
+        el("span", { class: "hint" }, text(
+          "单击选中 · 右键单帧操作 · 拖拽可调帧序",
+          "Click to select · right-click for frame actions · drag to reorder"
+        ))
       );
       right.appendChild(head);
 
@@ -616,7 +674,7 @@ export function openSpriteEditor(asset: AssetEntry): void {
 
       if (asset.kind === "ATLAS") {
         const atlasRow = el("div", { class: "row tight" });
-        atlasRow.appendChild(el("label", { class: "hint" }, "列数"));
+        atlasRow.appendChild(el("label", { class: "hint" }, text("列数", "Cols")));
         const ci = input(String(asset.cols ?? 1), {
           numeric: true,
           onChange: (v) => {
@@ -629,7 +687,7 @@ export function openSpriteEditor(asset: AssetEntry): void {
         });
         ci.style.width = "56px";
         atlasRow.appendChild(ci);
-        atlasRow.appendChild(el("label", { class: "hint" }, "行数"));
+        atlasRow.appendChild(el("label", { class: "hint" }, text("行数", "Rows")));
         const ri = input(String(asset.rows ?? 1), {
           numeric: true,
           onChange: (v) => {
@@ -642,7 +700,7 @@ export function openSpriteEditor(asset: AssetEntry): void {
         });
         ri.style.width = "56px";
         atlasRow.appendChild(ri);
-        atlasRow.appendChild(el("label", { class: "hint" }, "单帧宽"));
+        atlasRow.appendChild(el("label", { class: "hint" }, text("单帧宽", "Cell W")));
         const wi = input(String(asset.cellW ?? 0), {
           numeric: true,
           onChange: (v) => {
@@ -655,7 +713,7 @@ export function openSpriteEditor(asset: AssetEntry): void {
         });
         wi.style.width = "64px";
         atlasRow.appendChild(wi);
-        atlasRow.appendChild(el("label", { class: "hint" }, "高"));
+        atlasRow.appendChild(el("label", { class: "hint" }, text("高", "H")));
         const hi = input(String(asset.cellH ?? 0), {
           numeric: true,
           onChange: (v) => {
@@ -682,7 +740,7 @@ export function openSpriteEditor(asset: AssetEntry): void {
     },
     actions: [
       {
-        label: "完成",
+        label: text("完成", "Done"),
         variant: "primary",
         onClick: (c) => {
           if (state.timer) window.clearTimeout(state.timer);
@@ -727,9 +785,12 @@ export function openSpriteEditor(asset: AssetEntry): void {
     void drawThumb(previewCanvas, asset, f, 130);
     if (infoEl) {
       const sz = `${asset.width || "?"}×${asset.height || "?"}px`;
-      infoEl.textContent =
-        `类型 ${assetKindShort(asset.kind)}　共 ${totalFrames(asset)} 帧　可用 ${frames.length} 帧\n` +
-        `当前第 ${f + 1} 帧　原图 ${sz}　分组「${asset.group}」`;
+      infoEl.textContent = text(
+        `类型 ${assetKindLabel(asset.kind, true)}　共 ${totalFrames(asset)} 帧　可用 ${frames.length} 帧\n` +
+          `当前第 ${f + 1} 帧　原图 ${sz}　分组「${asset.group}」`,
+        `Type: ${assetKindLabel(asset.kind, true)} · ${totalFrames(asset)} total frames · ${frames.length} visible\n` +
+          `Current frame: ${f + 1} · Source: ${sz} · Group: "${asset.group}"`
+      );
     }
   }
 
@@ -756,7 +817,9 @@ export function openSpriteEditor(asset: AssetEntry): void {
         e.preventDefault();
         contextMenu(e.clientX, e.clientY, [
           {
-            label: hidden.has(i) ? "显示这一帧" : "隐藏这一帧",
+            label: hidden.has(i)
+              ? text("显示这一帧", "Show This Frame")
+              : text("隐藏这一帧", "Hide This Frame"),
             onClick: () => {
               const set = new Set(asset.hiddenFrames ?? []);
               if (set.has(i)) set.delete(i);
@@ -767,7 +830,7 @@ export function openSpriteEditor(asset: AssetEntry): void {
             }
           },
           {
-            label: "设为第一帧",
+            label: text("设为第一帧", "Set as First Frame"),
             disabled: i === 0,
             onClick: () => {
               const order = Array.from({ length: totalN }, (_, k) => k);
@@ -776,12 +839,12 @@ export function openSpriteEditor(asset: AssetEntry): void {
               state.frame = 0;
               store.markDirty();
               drawStrip();
-              ok("已设为第一帧");
+              ok(text("已设为第一帧", "Set as first frame"));
             }
           },
           { divider: true },
           {
-            label: "只保留这一帧",
+            label: text("只保留这一帧", "Keep Only This Frame"),
             onClick: () => {
               const set = new Set(Array.from({ length: totalN }, (_, k) => k));
               set.delete(i);
@@ -789,7 +852,7 @@ export function openSpriteEditor(asset: AssetEntry): void {
               store.markDirty();
               state.frame = i;
               drawStrip();
-              ok(`只保留第 ${i + 1} 帧`);
+              ok(text(`只保留第 ${i + 1} 帧`, `Kept only frame ${i + 1}`));
             }
           }
         ]);
@@ -818,37 +881,49 @@ function reorderFrames(asset: AssetEntry, order: number[]): void {
 
 async function checkIntegrity(): Promise<void> {
   if (!store.project) {
-    error("没有打开的工程");
+    error(text("没有打开的工程", "No project is open"));
     return;
   }
   const { ok: okAssets, missing: missingAssets } = await checkAssetHealth(store.project.assets);
   if (missingAssets.length === 0) {
-    ok(`全部 ${store.project.assets.length} 个素材都正常`);
+    ok(text(
+      `全部 ${store.project.assets.length} 个素材都正常`,
+      `All ${store.project.assets.length} asset${store.project.assets.length === 1 ? "" : "s"} are healthy`
+    ));
     return;
   }
 
   modal({
-    title: `发现 ${missingAssets.length} 个缺失素材`,
+    title: text(
+      `发现 ${missingAssets.length} 个缺失素材`,
+      `${missingAssets.length} Missing Asset${missingAssets.length === 1 ? "" : "s"} Found`
+    ),
     wide: true,
     body: () => {
       const box = el("div", { class: "col" });
       box.style.gap = "8px";
       box.appendChild(
-        el("div", { class: "hint" }, `下面这些素材加载失败，引用它们的对象会显示成占位方块。`)
+        el("div", { class: "hint" }, text(
+          `下面这些素材加载失败，引用它们的对象会显示成占位方块。`,
+          `The assets below failed to load. Objects that reference them will show placeholder boxes.`
+        ))
       );
       const list = el("div", { class: "item-list" });
       for (const a of missingAssets) {
         const item = el("div", { class: "item" });
         const grow = el("div", { class: "grow" });
         grow.appendChild(el("div", { class: "name" }, a.name));
-        grow.appendChild(el("div", { class: "sub" }, `${assetKindShort(a.kind)} · ${a.width}×${a.height}px`));
+        grow.appendChild(el("div", { class: "sub" }, `${assetKindLabel(a.kind, true)} · ${a.width}×${a.height}px`));
         const used = (store.scene?.objects ?? []).filter((o) => o.assetId === a.id).length;
         if (used) {
-          grow.appendChild(el("div", { class: "sub", style: { color: "var(--warn)" } }, `被 ${used} 个对象引用`));
+          grow.appendChild(el("div", { class: "sub", style: { color: "var(--warn)" } }, text(
+            `被 ${used} 个对象引用`,
+            `Referenced by ${used} object${used === 1 ? "" : "s"}`
+          )));
         }
         item.appendChild(grow);
         item.appendChild(
-          button("重新导入", () => {
+          button(text("重新导入", "Reimport"), () => {
             const picker = document.createElement("input");
             picker.type = "file";
             picker.accept = "image/*,audio/*";
@@ -857,7 +932,10 @@ async function checkIntegrity(): Promise<void> {
               if (!f) return;
               const res = await importFiles(store.project!, [f], a.group);
               if (res.added > 0) {
-                ok(`已重新导入「${f.name}」，请在对象面板里把引用指向新素材`);
+                ok(text(
+                  `已重新导入「${f.name}」，请在对象面板里把引用指向新素材`,
+                  `Reimported "${f.name}". Point affected objects to the new asset in the inspector.`
+                ));
                 refreshAllPanels();
               }
             });
@@ -869,17 +947,20 @@ async function checkIntegrity(): Promise<void> {
       box.appendChild(list);
       return box;
     },
-    actions: [{ label: "关闭", variant: "primary", onClick: (c) => c() }]
+    actions: [{ label: text("关闭", "Close"), variant: "primary", onClick: (c) => c() }]
   });
 }
 
 export function assetCountText(): string {
   const n = store.assets.length;
-  if (!n) return "素材库为空";
+  if (!n) return text("素材库为空", "Asset library is empty");
   const seq = store.assets.filter((a) => a.kind === "SEQUENCE").length;
   const atlas = store.assets.filter((a) => a.kind === "ATLAS").length;
   const audio = store.assets.filter((a) => a.kind === "AUDIO").length;
-  return `${n} 个素材${seq ? ` · 序列帧 ${seq}` : ""}${atlas ? ` · 图集 ${atlas}` : ""}${audio ? ` · 音频 ${audio}` : ""}`;
+  return text(
+    `${n} 个素材${seq ? ` · 序列帧 ${seq}` : ""}${atlas ? ` · 图集 ${atlas}` : ""}${audio ? ` · 音频 ${audio}` : ""}`,
+    `${n} asset${n === 1 ? "" : "s"}${seq ? ` · ${seq} sequence${seq === 1 ? "" : "s"}` : ""}${atlas ? ` · ${atlas} atlas${atlas === 1 ? "" : "es"}` : ""}${audio ? ` · ${audio} audio` : ""}`
+  );
 }
 
 export function selectedAsset(): string {

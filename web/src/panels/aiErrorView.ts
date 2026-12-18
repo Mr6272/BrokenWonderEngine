@@ -26,6 +26,8 @@ export type ErrorKind =
   | "network"
   | "unknown";
 
+import { text as localizeText } from "../core/i18n.ts";
+
 export interface ErrorPresentation {
   kind: ErrorKind;
   /** 标题行：谁的问题 + 一句话结论（人话，不含 JSON） */
@@ -93,8 +95,11 @@ export function presentError(raw: string): ErrorPresentation {
   if (lower.includes("reasoning_content")) {
     return {
       kind: "reasoning-content",
-      title: "思考模式需要回传推理内容",
-      hint: "这是我们客户端的问题（已记录），不是你或模型的配置错误。升级客户端后即可恢复。",
+      title: localizeText("思考模式需要回传推理内容", "Thinking mode requires reasoning content to be sent back"),
+      hint: localizeText(
+        "这是我们客户端的问题（已记录），不是你或模型的配置错误。升级客户端后即可恢复。",
+        "This is an issue in our client (already tracked), not your or the model's configuration. It will be fixed in a client update."
+      ),
       rawMessage: message,
       requestId,
       retryable: false   // 重试也没用，客户端缺陷
@@ -105,8 +110,11 @@ export function presentError(raw: string): ErrorPresentation {
   if (lower.includes("tool_calls") || lower.includes("tool_choice") || lower.includes("tool_call")) {
     return {
       kind: "tool-format",
-      title: "工具调用格式与模型服务不兼容",
-      hint: "该模型对工具调用的格式有额外要求，可以换个模型或换个问法。",
+      title: localizeText("工具调用格式与模型服务不兼容", "Tool-call format is incompatible with the model service"),
+      hint: localizeText(
+        "该模型对工具调用的格式有额外要求，可以换个模型或换个问法。",
+        "This model has extra requirements for tool-call formatting; try another model or rephrase the question."
+      ),
       rawMessage: message,
       requestId,
       retryable: true
@@ -118,8 +126,11 @@ export function presentError(raw: string): ErrorPresentation {
       || lower.includes("authentication")) {
     return {
       kind: "auth",
-      title: "API Key 无效",
-      hint: "去「设置 → AI」重新填这一条的 Key，或点模型下拉重新选它。",
+      title: localizeText("API Key 无效", "Invalid API key"),
+      hint: localizeText(
+        "去「设置 → AI」重新填这一条的 Key，或点模型下拉重新选它。",
+        "Go to Settings → AI to re-enter this model's key, or pick it again from the model dropdown."
+      ),
       rawMessage: message,
       requestId,
       retryable: false
@@ -131,8 +142,11 @@ export function presentError(raw: string): ErrorPresentation {
       || lower.includes("quota")) {
     return {
       kind: "rate-limit",
-      title: "请求太频繁",
-      hint: "稍等一会儿再试；如果是免费额度用完了，需要等服务商恢复或换一条模型。",
+      title: localizeText("请求太频繁", "Too many requests"),
+      hint: localizeText(
+        "稍等一会儿再试；如果是免费额度用完了，需要等服务商恢复或换一条模型。",
+        "Wait a moment and retry; if the free quota is used up, wait for the provider to reset it or switch to another model."
+      ),
       rawMessage: message,
       requestId,
       retryable: true
@@ -143,8 +157,11 @@ export function presentError(raw: string): ErrorPresentation {
   if (status >= 500) {
     return {
       kind: "server",
-      title: "模型服务端故障",
-      hint: "和你无关，是服务商那边出了问题。稍后重试即可。",
+      title: localizeText("模型服务端故障", "Model service error"),
+      hint: localizeText(
+        "和你无关，是服务商那边出了问题。稍后重试即可。",
+        "This is not on your side; the provider is having problems. Retry later."
+      ),
       rawMessage: message,
       requestId,
       retryable: true
@@ -156,8 +173,11 @@ export function presentError(raw: string): ErrorPresentation {
       || lower.includes("network")) {
     return {
       kind: "network",
-      title: "连不上模型服务",
-      hint: "检查本机网络/代理，或确认「服务地址」写对了。",
+      title: localizeText("连不上模型服务", "Cannot reach the model service"),
+      hint: localizeText(
+        "检查本机网络/代理，或确认「服务地址」写对了。",
+        "Check your network/proxy, or confirm the service URL is correct."
+      ),
       rawMessage: message,
       requestId,
       retryable: true
@@ -169,8 +189,11 @@ export function presentError(raw: string): ErrorPresentation {
     const firstLine = message.split("\n")[0].slice(0, 120);
     return {
       kind: "bad-request",
-      title: "请求被服务端拒绝",
-      hint: "服务端认为这次请求不合法。下面是被拒绝的原文，可展开查看技术详情。",
+      title: localizeText("请求被服务端拒绝", "Request rejected by the server"),
+      hint: localizeText(
+        "服务端认为这次请求不合法。下面是被拒绝的原文，可展开查看技术详情。",
+        "The server considers this request invalid. The original rejection message is below; expand it for technical details."
+      ),
       rawMessage: firstLine,
       requestId,
       retryable: true
@@ -181,8 +204,10 @@ export function presentError(raw: string): ErrorPresentation {
   const firstLine = (message || text).split("\n")[0].slice(0, 160);
   return {
     kind: "unknown",
-    title: status ? `请求失败（HTTP ${status}）` : "调用失败",
-    hint: "具体原因见下面的技术详情。",
+    title: status
+      ? localizeText(`请求失败（HTTP ${status}）`, `Request failed (HTTP ${status})`)
+      : localizeText("调用失败", "Request failed"),
+    hint: localizeText("具体原因见下面的技术详情。", "See the technical details below for the specific cause."),
     rawMessage: firstLine,
     requestId,
     retryable: true

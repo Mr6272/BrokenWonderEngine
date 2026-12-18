@@ -30,6 +30,7 @@
 import { el, clear, button } from "../core/dom.ts";
 import { I } from "../ui/icons.ts";
 import { warn } from "../ui/toast.ts";
+import { text } from "../core/i18n.ts";
 import {
   aiSessionsList,
   aiSessionNew,
@@ -57,14 +58,14 @@ export function relativeTime(ts: number, now = Date.now()): string {
   const t = Number(ts);
   if (!Number.isFinite(t) || t <= 0) return "";
   const diff = now - t;
-  if (diff < 0) return "刚刚";                    // 时钟漂移，别显示"负 X 分钟前"
+  if (diff < 0) return text("刚刚", "Just now");                    // 时钟漂移，别显示"负 X 分钟前"
   const min = Math.floor(diff / 60000);
-  if (min < 1) return "刚刚";
-  if (min < 60) return `${min} 分钟前`;
+  if (min < 1) return text("刚刚", "Just now");
+  if (min < 60) return text(`${min} 分钟前`, `${min} min ago`);
   const hour = Math.floor(min / 60);
-  if (hour < 24) return `${hour} 小时前`;
+  if (hour < 24) return text(`${hour} 小时前`, `${hour} h ago`);
   const day = Math.floor(hour / 24);
-  if (day < 7) return `${day} 天前`;
+  if (day < 7) return text(`${day} 天前`, `${day} d ago`);
   const d = new Date(t);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -89,7 +90,9 @@ export function sortSessions(list: AiSessionEntry[]): AiSessionEntry[] {
 /** 列表项副标题：「2 条 · 3 分钟前」。条数为 0 时明确说"还没聊过"。 */
 export function sessionSubtitle(e: AiSessionEntry, now = Date.now()): string {
   const when = relativeTime(e.updatedAt, now);
-  const count = e.messageCount > 0 ? `${e.messageCount} 条` : "还没聊过";
+  const count = e.messageCount > 0
+    ? text(`${e.messageCount} 条`, `${e.messageCount} messages`)
+    : text("还没聊过", "No messages yet");
   return when ? `${count} · ${when}` : count;
 }
 
@@ -105,8 +108,15 @@ export function abortedNotice(
 ): string | null {
   const n = Number(aborted);
   if (!Number.isFinite(n) || n <= 0) return null;
-  const what = action === "new" ? "新建会话" : action === "switch" ? "切换会话" : "删除会话";
-  return `${what}时已中断 ${n} 个正在生成的回答`;
+  const what = action === "new"
+    ? text("新建会话", "creating a session")
+    : action === "switch"
+      ? text("切换会话", "switching sessions")
+      : text("删除会话", "deleting a session");
+  return text(
+    `${what}时已中断 ${n} 个正在生成的回答`,
+    `Interrupted ${n} in-progress answer${n === 1 ? "" : "s"} while ${what}`
+  );
 }
 
 // ============================================================================
@@ -144,7 +154,7 @@ async function loadInto(st: SessionStore): Promise<void> {
   const r = await aiSessionsList();
   st.sessions = r.sessions;
   st.active = r.active;   // 以返回值为准
-  if (r.error) warn(`会话列表读取失败：${r.error}`);
+  if (r.error) warn(text(`会话列表读取失败：${r.error}`, `Failed to load session list: ${r.error}`));
 }
 
 /**
@@ -164,7 +174,7 @@ async function storeSwitch(
   try {
     const r = await aiSessionSwitch(id);
     if (r.ok === false) {
-      warn(`切换会话失败：${r.error || "未知原因"}`);
+      warn(text(`切换会话失败：${r.error || "未知原因"}`, `Failed to switch sessions: ${r.error || "unknown reason"}`));
       return false;
     }
     st.active = r.active || id;         // ⚠ 以返回值为准
@@ -187,7 +197,7 @@ async function storeNew(st: SessionStore, hooks: SessionPanelHooks): Promise<boo
   try {
     const r = await aiSessionNew();
     if (r.ok === false) {
-      warn(`新建会话失败：${r.error || "未知原因"}`);
+      warn(text(`新建会话失败：${r.error || "未知原因"}`, `Failed to create a session: ${r.error || "unknown reason"}`));
       return false;
     }
     st.active = r.active || "";
@@ -218,16 +228,19 @@ async function storeDelete(
   s: AiSessionEntry
 ): Promise<void> {
   if (st.busy) return;
-  const name = s.title || "未命名会话";
+  const name = s.title || text("未命名会话", "Untitled session");
   const okDel = window.confirm(
-    `删除会话「${name}」？\n\n这会永久删除这条对话的历史（${s.messageCount} 条消息），无法恢复。`
+    text(
+      `删除会话「${name}」？\n\n这会永久删除这条对话的历史（${s.messageCount} 条消息），无法恢复。`,
+      `Delete session “${name}”?\n\nThis permanently deletes the conversation history (${s.messageCount} messages) and cannot be undone.`
+    )
   );
   if (!okDel) return;
   st.busy = true;
   try {
     const r = await aiSessionDelete(s.id);
     if (r.ok === false) {
-      warn(`删除会话失败：${r.error || "未知原因"}`);
+      warn(text(`删除会话失败：${r.error || "未知原因"}`, `Failed to delete the session: ${r.error || "unknown reason"}`));
       return;
     }
     // ⚠ active 以返回值为准：删的可能是当前会话，后端已落到另一个
@@ -275,9 +288,9 @@ function sessionRow(s: AiSessionEntry, h: SessionRowHandlers): HTMLElement {
   // 稳定锚点：验收脚本按 id 精确点某一条。
   // **绝不能用 nth-of-type** —— 列表按 updatedAt 动态排序，位置会变。
   main.dataset.aiSessionPick = s.id;
-  main.appendChild(el("span", { class: "ai-session-title" }, s.title || "未命名会话"));
+  main.appendChild(el("span", { class: "ai-session-title" }, s.title || text("未命名会话", "Untitled session")));
   main.appendChild(el("span", { class: "ai-session-sub" }, sessionSubtitle(s, Date.now())));
-  if (s.id === h.active) main.appendChild(el("span", { class: "ai-session-now" }, "当前"));
+  if (s.id === h.active) main.appendChild(el("span", { class: "ai-session-now" }, text("当前", "Current")));
   main.addEventListener("click", () => h.onPick(s.id));
   row.appendChild(main);
 
@@ -285,7 +298,7 @@ function sessionRow(s: AiSessionEntry, h: SessionRowHandlers): HTMLElement {
   const del = button("×", () => h.onDelete(s), {
     size: "sm",
     variant: "ghost",
-    title: `删除「${s.title || "未命名会话"}」`
+    title: text(`删除「${s.title || "未命名会话"}」`, `Delete “${s.title || "Untitled session"}”`)
   });
   del.dataset.aiSessionDelete = "1";
   del.dataset.sessionId = s.id;
@@ -332,17 +345,17 @@ export function renderSessionSidebar(
   root.dataset.aiHistory = "1";
 
   const head = el("div", { class: "ai-history-head" });
-  head.appendChild(el("span", { class: "ai-history-title" }, "历史"));
+  head.appendChild(el("span", { class: "ai-history-title" }, text("历史", "History")));
 
   // 折叠**不在这里做按钮**：样式表把 `[data-collapsed="1"]` 处理成 display:none，
   // 按钮本身在栏内 —— 点下去整栏（含按钮）一起消失，用户就再也点不回来了。
   // 手动折叠要等一个**栏外**的展开入口（活动栏 / 主区头部），本轮不做。
   // 属性本身仍然被支持：外壳按窗口宽度直接写 `data-collapsed` 即可。
-  const newBtn = button("+ 新建", () => void createNew(), {
+  const newBtn = button(text("+ 新建", "+ New"), () => void createNew(), {
     size: "sm",
     variant: "ghost",
     iconPath: I.plus,
-    title: "开一个新对话（当前会话会保留）"
+    title: text("开一个新对话（当前会话会保留）", "Start a new conversation (the current session is kept)")
   });
   newBtn.dataset.aiSessionNew = "1";
   head.appendChild(newBtn);
@@ -360,12 +373,12 @@ export function renderSessionSidebar(
   function renderRows(): void {
     clear(list);
     const sorted = sortSessions(st.sessions);
-    foot.textContent = sorted.length ? `共 ${sorted.length} 个会话` : "";
+    foot.textContent = sorted.length ? text(`共 ${sorted.length} 个会话`, `${sorted.length} sessions`) : "";
     // 首次加载完成前什么都不画：先画「还没有会话记录」再被真实列表替换掉，
     // 等于每次进入 AI 界面都闪一下"你没有历史"。
     if (!loaded) return;
     if (!sorted.length) {
-      list.appendChild(el("div", { class: "hint ai-sessions-empty" }, "还没有会话记录"));
+      list.appendChild(el("div", { class: "hint ai-sessions-empty" }, text("还没有会话记录", "No conversations yet")));
       return;
     }
     for (const s of sorted) {
@@ -424,11 +437,11 @@ export function renderSessionSwitcher(
   const st = newStore();
   let open = false;
 
-  const btn = button("历史", () => void toggle(), {
+  const btn = button(text("历史", "History"), () => void toggle(), {
     size: "sm",
     variant: "ghost",
     iconPath: I.sheet,
-    title: "会话历史：切换 / 新建 / 删除对话"
+    title: text("会话历史：切换 / 新建 / 删除对话", "Conversation history: switch / create / delete")
   });
   btn.dataset.aiSessions = "1";
 
@@ -464,7 +477,7 @@ export function renderSessionSwitcher(
     clear(pop);
     const sorted = sortSessions(st.sessions);
     if (!sorted.length) {
-      pop.appendChild(el("div", { class: "hint ai-sessions-empty" }, "还没有会话记录"));
+      pop.appendChild(el("div", { class: "hint ai-sessions-empty" }, text("还没有会话记录", "No conversations yet")));
     }
     for (const s of sorted) {
       pop.appendChild(
@@ -477,11 +490,11 @@ export function renderSessionSwitcher(
     }
 
     const newRow = el("div", { class: "ai-sessions-foot" });
-    const newBtn = button("+ 新建会话", () => void createNew(), {
+    const newBtn = button(text("+ 新建会话", "+ New Session"), () => void createNew(), {
       size: "sm",
       variant: "ghost",
       iconPath: I.plus,
-      title: "开一个新对话（当前会话会保留）"
+      title: text("开一个新对话（当前会话会保留）", "Start a new conversation (the current session is kept)")
     });
     newBtn.dataset.aiSessionNew = "1";
     newRow.appendChild(newBtn);

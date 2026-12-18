@@ -18,7 +18,8 @@ import { el, clear } from "../core/dom.ts";
 import { I } from "../ui/icons.ts";
 import { apiFetch } from "../core/host.ts";
 import { appendOutput } from "../core/output.ts";
-import { API_DOCS } from "../data/apiDocs.ts";
+import { text } from "../core/i18n.ts";
+import { API_DOCS, apiDocDesc } from "../data/apiDocs.ts";
 import {
   caretToPx,
   resolveKey,
@@ -35,9 +36,9 @@ interface Entry {
   insertText?: string;
 }
 
-/** apiDocs 按名字索引：补全的 docs 用它的中文 desc（匹配不到就留空，不编造）。 */
+/** apiDocs 按名字索引：补全的 docs 使用当前语言的说明（匹配不到就留空，不编造）。 */
 const DOC_BY_NAME = new Map<string, { desc: string; signature: string }>();
-for (const d of API_DOCS) DOC_BY_NAME.set(d.name, { desc: d.desc, signature: d.signature });
+for (const d of API_DOCS) DOC_BY_NAME.set(d.name, { desc: apiDocDesc(d), signature: d.signature });
 
 interface Ctx {
   /** 补全请求当前是否失败过（只记一次痕） */
@@ -99,7 +100,7 @@ export function attachScriptComplete(
     if (!host) return;
     clear(host);
     if (!entries.length) {
-      host.appendChild(el("div", { class: "hint sc-pop-empty" }, "没有匹配项"));
+      host.appendChild(el("div", { class: "hint sc-pop-empty" }, text("没有匹配项", "No matches")));
       return;
     }
     // **按命名空间分组**：271 条平铺没法选。
@@ -161,11 +162,11 @@ export function attachScriptComplete(
     //   这类"猜枚举值"的错只能靠实际跑一次看出来。
     const k = String(e.kind || "other");
     if (k === "namespace" || k === "constant" || k === "const" || k === "let" || k === "var") {
-      return "命名空间与常量";
+      return text("命名空间与常量", "Namespaces & Constants");
     }
-    if (k === "function" || k === "method") return "函数";
-    if (k === "property") return "属性";
-    return "其它";
+    if (k === "function" || k === "method") return text("函数", "Functions");
+    if (k === "property") return text("属性", "Properties");
+    return text("其它", "Other");
   };
 
   /** TS 的 detail 形如 `(method) bwe.World.clear(): void`，去掉前缀只留签名。 */
@@ -232,14 +233,18 @@ export function attachScriptComplete(
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = (await resp.json()) as { ok?: boolean; entries?: Entry[]; error?: string };
-      if (data?.ok === false) throw new Error(data.error || "补全服务返回失败");
+      if (data?.ok === false) throw new Error(data.error || text("补全服务返回失败", "Completion service returned an error"));
       entriesRaw = Array.isArray(data?.entries) ? data.entries : [];
     } catch (e) {
       // **静默降级**：补全失败就当"这次没有补全"，绝不弹红条打断打字。
       // 只在「输出」面板留**首次**一次痕（不刷屏）。
       if (!ctx.failedOnce) {
         ctx.failedOnce = true;
-        appendOutput("脚本补全", `补全不可用，已静默降级：${(e as Error)?.message || e}`, "warn");
+        appendOutput(
+          text("脚本补全", "Script Completion"),
+          text(`补全不可用，已静默降级：${(e as Error)?.message || e}`, `Completion is unavailable; continuing without it: ${(e as Error)?.message || e}`),
+          "warn"
+        );
       }
       return;
     }

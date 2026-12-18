@@ -617,9 +617,17 @@ async function createMainWindow() {
 }
 
 async function applyMenu(recentList) {
+  let language = "zh-CN";
+  try {
+    const settings = await settingsStore.load();
+    if (settings?.editor?.language === "en") language = "en";
+  } catch {
+    /* 设置读取失败时退回中文菜单，不阻断窗口启动 */
+  }
   const template = buildAppMenu({
     recent: recentList.map((r) => r.path),
-    isMac: process.platform === "darwin"
+    isMac: process.platform === "darwin",
+    language
   });
   // 把纯数据的菜单模板翻译成真正的 Menu：command 项点击后发命令给渲染侧。
   const build = (items) =>
@@ -978,6 +986,10 @@ function registerIpc() {
   ipcMain.handle("bwe:get-settings", async () => settingsStore.view());
   ipcMain.handle("bwe:set-settings", async (_e, patch) => {
     await settingsStore.save(patch ?? {});
+    if (patch && Object.prototype.hasOwnProperty.call(patch.editor ?? {}, "language")) {
+      const recent = recentStore ? await recentStore.list().catch(() => []) : [];
+      await applyMenu(recent);
+    }
     return settingsStore.view();
   });
 

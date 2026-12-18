@@ -17,6 +17,8 @@
 // 1. 查找 / 替换
 // ============================================================================
 
+import { text } from "../core/i18n.ts";
+
 export interface FindOptions {
   /** 区分大小写 */
   caseSensitive?: boolean;
@@ -89,8 +91,10 @@ export function findMatches(text: string, query: string, opts: FindOptions = {})
 
 /** 命中数超过上限时给用户看 `20000+`，而不是让他以为只有两万条。 */
 export function formatMatchCount(matches: Match[]): string {
-  if (!matches.length) return "无匹配";
-  return matches.length >= MAX_MATCHES ? `${MAX_MATCHES}+ 处` : `${matches.length} 处`;
+  if (!matches.length) return text("无匹配", "No matches");
+  return matches.length >= MAX_MATCHES
+    ? text(`${MAX_MATCHES}+ 处`, `${MAX_MATCHES}+ matches`)
+    : text(`${matches.length} 处`, `${matches.length} match(es)`);
 }
 
 /**

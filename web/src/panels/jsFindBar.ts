@@ -15,6 +15,7 @@
  */
 
 import { el, button } from "../core/dom.ts";
+import { text } from "../core/i18n.ts";
 import {
   findMatches,
   formatMatchCount,
@@ -71,9 +72,9 @@ export function createFindBar(host: HTMLElement, hooks: FindBarHooks): FindBar {
   root.style.display = "none";
   root.dataset.jsFindbar = "1";
 
-  const findInput = el("input", { type: "text", placeholder: "查找", spellcheck: "false" });
+  const findInput = el("input", { type: "text", placeholder: text("查找", "Find"), spellcheck: "false" });
   findInput.dataset.jsFindInput = "1";
-  const replaceInput = el("input", { type: "text", placeholder: "替换为", spellcheck: "false" });
+  const replaceInput = el("input", { type: "text", placeholder: text("替换为", "Replace with"), spellcheck: "false" });
   replaceInput.dataset.jsReplaceInput = "1";
   // ⚠ 替换框的显隐**只由整行控制**（replaceRow.style.display）。
   //   第一版还给 input 自己也设了 display:none，结果整行显示出来了、输入框却仍是 0×0 ——
@@ -100,20 +101,20 @@ export function createFindBar(host: HTMLElement, hooks: FindBarHooks): FindBar {
     return b;
   };
 
-  const caseBtn = toggle("Aa", "区分大小写", "caseSensitive");
-  const wordBtn = toggle("W", "全词匹配（cat 不命中 concat）", "wholeWord");
-  const regexBtn = toggle(".*", "按正则表达式匹配", "regex");
+  const caseBtn = toggle("Aa", text("区分大小写", "Match case"), "caseSensitive");
+  const wordBtn = toggle("W", text("全词匹配（cat 不命中 concat）", "Match whole word (cat does not match concat)"), "wholeWord");
+  const regexBtn = toggle(".*", text("按正则表达式匹配", "Use regular expression"), "regex");
 
-  const prevBtn = button("↑", () => step(false), { size: "sm", variant: "ghost", title: "上一个（Shift+Enter）" });
-  const nextBtn = button("↓", () => step(true), { size: "sm", variant: "ghost", title: "下一个（Enter）" });
-  const replaceOneBtn = button("替换", () => replaceCurrent(), { size: "sm", variant: "ghost", title: "替换当前这一处" });
-  const replaceAllBtn = button("全部替换", () => replaceAll(), { size: "sm", variant: "ghost", title: "替换全部命中" });
-  const projectBtn = button("工程内", () => hooks.searchProject(findInput.value), {
+  const prevBtn = button("↑", () => step(false), { size: "sm", variant: "ghost", title: text("上一个（Shift+Enter）", "Previous (Shift+Enter)") });
+  const nextBtn = button("↓", () => step(true), { size: "sm", variant: "ghost", title: text("下一个（Enter）", "Next (Enter)") });
+  const replaceOneBtn = button(text("替换", "Replace"), () => replaceCurrent(), { size: "sm", variant: "ghost", title: text("替换当前这一处", "Replace current match") });
+  const replaceAllBtn = button(text("全部替换", "Replace All"), () => replaceAll(), { size: "sm", variant: "ghost", title: text("替换全部命中", "Replace all matches") });
+  const projectBtn = button(text("工程内", "In Project"), () => hooks.searchProject(findInput.value), {
     size: "sm",
     variant: "ghost",
-    title: "在所有脚本里搜同一个词（左栏「搜索」）"
+    title: text("在所有脚本里搜同一个词（左栏「搜索」）", "Search all scripts for this term (Search in the left sidebar)")
   });
-  const closeBtn = el("button", { type: "button", class: "js-find-close", title: "关闭（Esc）" }, "×");
+  const closeBtn = el("button", { type: "button", class: "js-find-close", title: text("关闭（Esc）", "Close (Esc)") }, "×");
 
   const replaceRow = el("div", { class: "js-findbar-row" });
   replaceRow.style.display = "none";
@@ -192,9 +193,9 @@ export function createFindBar(host: HTMLElement, hooks: FindBarHooks): FindBar {
     if (idx < 0) idx = currentIndex >= 0 ? currentIndex : 0;
     const m = matches[idx];
     if (!m) return;
-    const text = hooks.getText();
-    const next = text.slice(0, m.start) + replaceInput.value + text.slice(m.end);
-    hooks.applyReplace(next, "查找替换");
+    const source = hooks.getText();
+    const next = source.slice(0, m.start) + replaceInput.value + source.slice(m.end);
+    hooks.applyReplace(next, text("查找替换", "Find and Replace"));
     refresh(false);
     // 替换后选中下一个命中，用户连按「替换」就能一个个过（这是所有编辑器的通例）
     const after = matches[Math.min(idx, matches.length - 1)];
@@ -212,7 +213,7 @@ export function createFindBar(host: HTMLElement, hooks: FindBarHooks): FindBar {
       refresh(true);
       return;
     }
-    hooks.applyReplace(res.text, "全部替换");
+    hooks.applyReplace(res.text, text("全部替换", "Replace All"));
     refresh(true);
   }
 

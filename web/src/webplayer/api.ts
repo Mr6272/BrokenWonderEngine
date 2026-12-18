@@ -145,12 +145,25 @@ export type DrawCmd =
   | { kind: "text"; text: string; x: number; y: number; size: number; color: string; align: string; layer: number }
   | { kind: "circle"; x: number; y: number; r: number; color: string; filled: boolean; layer: number };
 
-/** 把 #rgb / #rrggbb / #rrggbbaa 解析成 0~1 四通道 */
-export function parseColor(css: string): { r: number; g: number; b: number; a: number } {
-  if (typeof css !== "string") return { r: 1, g: 1, b: 1, a: 1 };
-  const s = css.trim();
+export interface Rgba {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+/**
+ * 严格解析颜色。支持 #rgb / #rrggbb / #rrggbbaa / rgb() / rgba() 与 transparent。
+ * 非法输入返回 null，让调用方可以区分「没写颜色」与「写了但写错了」。
+ */
+export function parseColorOrNull(css: unknown): Rgba | null {
+  if (typeof css !== "string") return null;
+  const s = css.trim().toLowerCase();
+  if (!s) return null;
+  if (s === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
   if (s.startsWith("#")) {
     const h = s.slice(1);
+    if (!/^[0-9a-f]+$/.test(h)) return null;
     if (h.length === 3) {
       return {
         r: parseInt(h[0] + h[0], 16) / 255,
@@ -167,13 +180,24 @@ export function parseColor(css: string): { r: number; g: number; b: number; a: n
         a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
       };
     }
+    return null;
   }
-  const m = s.match(/rgba?\(([^)]+)\)/);
-  if (m) {
-    const p = m[1].split(",").map((v) => parseFloat(v));
-    return { r: (p[0] ?? 255) / 255, g: (p[1] ?? 255) / 255, b: (p[2] ?? 255) / 255, a: p[3] ?? 1 };
-  }
-  return { r: 1, g: 1, b: 1, a: 1 };
+  const m = s.match(/^rgba?\(([^)]+)\)$/);
+  if (!m) return null;
+  const p = m[1].split(",").map((v) => Number(v.trim()));
+  if (p.length < 3 || p.length > 4 || p.some((v) => !Number.isFinite(v))) return null;
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  return {
+    r: clamp(p[0], 0, 255) / 255,
+    g: clamp(p[1], 0, 255) / 255,
+    b: clamp(p[2], 0, 255) / 255,
+    a: clamp(p[3] ?? 1, 0, 1),
+  };
+}
+
+/** 把 #rgb / #rrggbb / #rrggbbaa 解析成 0~1 四通道；非法时保留旧的白色兼容行为。 */
+export function parseColor(css: string): Rgba {
+  return parseColorOrNull(css) ?? { r: 1, g: 1, b: 1, a: 1 };
 }
 
 /**

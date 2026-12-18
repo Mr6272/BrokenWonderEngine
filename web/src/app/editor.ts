@@ -18,7 +18,8 @@ import { CanvasView, orderObjects } from "./canvas.ts";
 import { setPictureReadyHandler, paintObject } from "./painter.ts";
 import { el, button, iconButton, svg } from "../core/dom.ts";
 import { I } from "../ui/icons.ts";
-import { STATUS_READY } from "../ui/terms.ts";
+import { statusReady } from "../ui/terms.ts";
+import { text } from "../core/i18n.ts";
 import { Tabbed } from "../ui/tabbed.ts";
 import { info, ok, warn, modal, contextMenu, confirmDialog, error, syncToastPosition } from "../ui/toast.ts";
 import { Shell, type ActivityItem } from "../ui/shell.ts";
@@ -46,7 +47,7 @@ import { renderOutlinePanel } from "../panels/outlinePanel.ts";
 import { openModuleEditor } from "../panels/moduleEditor.ts";
 import { saveProjectFile, openProjectFile, downloadProject, createExampleProject } from "./project.ts";
 import { buildExample, type ExampleId } from "../data/examples.ts";
-import { Session } from "../account/session.ts";
+import { Session, planName } from "../account/session.ts";
 import { appendOutput } from "../core/output.ts";
 import { problemCounts, onProblems } from "../core/diagnostics.ts";
 import { apiFetch, hostMode, onMenuCommand, onOpenProjectRequest } from "../core/host.ts";
@@ -228,15 +229,15 @@ export class Editor {
    */
   private buildAiDockHead(): void {
     const head = this.shell.aiPanelHead;
-    const title = el("div", { class: "group-label" }, "AI 助手");
+    const title = el("div", { class: "group-label" }, text("AI 助手", "AI Assistant"));
     head.appendChild(title);
     head.appendChild(el("div", { class: "spacer" }));
 
     // 折叠按钮：让用户能腾出宽度给画布（AI 栏占用的是横向空间，不是高度）
-    const collapse = button("收起", () => this.toggleAiPanel(), {
+    const collapse = button(text("收起", "Collapse"), () => this.toggleAiPanel(), {
       size: "sm",
       variant: "ghost",
-      title: "收起 AI 栏（Ctrl+Shift+A 进入 AI 界面）"
+      title: text("收起 AI 栏（Ctrl+Shift+A 进入 AI 界面）", "Collapse the AI sidebar (Ctrl+Shift+A opens the AI workspace)")
     });
     collapse.dataset.aiCollapse = "1";
     this.aiToggleBtn = collapse;
@@ -246,10 +247,10 @@ export class Editor {
     // 按模式重建头部会让标题条每次进出闪一下，也会让验收脚本抓不稳锚点
     // （data-ai-exit 必须是常驻元素）。AI 界面里「收起」没有意义 —— 收起就没有界面了，
     // 所以两者互斥显示。
-    const exit = button("退出 AI 界面", () => this.exitAiMode(), {
+    const exit = button(text("退出 AI 界面", "Exit AI Workspace"), () => this.exitAiMode(), {
       size: "sm",
       variant: "ghost",
-      title: "退出 AI 界面（Esc）"
+      title: text("退出 AI 界面（Esc）", "Exit the AI workspace (Esc)")
     });
     exit.dataset.aiExit = "1";
     // ⚠ 用 hidden 而不是 style.display：显隐由样式表按 .app-root.ai-mode 决定
@@ -281,7 +282,7 @@ export class Editor {
     };
 
     this.menuAnchor = button(
-      "文件",
+      text("文件", "File"),
       () =>
         menu([
           "file.new",
@@ -310,7 +311,7 @@ export class Editor {
     bar.appendChild(this.menuAnchor);
 
     bar.appendChild(
-      button("编辑", () => menu(["edit.undo", "edit.redo", "-", "edit.duplicate", "edit.delete"]), {
+      button(text("编辑", "Edit"), () => menu(["edit.undo", "edit.redo", "-", "edit.duplicate", "edit.delete"]), {
         variant: "ghost",
         size: "sm"
       })
@@ -318,7 +319,7 @@ export class Editor {
 
     bar.appendChild(
       button(
-        "查看",
+        text("查看", "View"),
         () =>
           menu([
             "view.fit",
@@ -338,7 +339,7 @@ export class Editor {
 
     bar.appendChild(
       button(
-        "帮助",
+        text("帮助", "Help"),
         () => menu(["help.quickStart", "help.modules", "help.jsApi", "-", "help.about"]),
         { variant: "ghost", size: "sm" }
       )
@@ -346,11 +347,11 @@ export class Editor {
 
     bar.appendChild(el("div", { class: "spacer" }));
 
-    const palBtn = button("搜索命令", () => openCommandPalette(), {
+    const palBtn = button(text("搜索命令", "Search Commands"), () => openCommandPalette(), {
       variant: "ghost",
       size: "sm",
       iconPath: I.search,
-      title: "命令面板（Ctrl+Shift+P）"
+      title: text("命令面板（Ctrl+Shift+P）", "Command Palette (Ctrl+Shift+P)")
     });
     // 稳定锚点：验收脚本用 [data-command-palette-trigger] 点击，不依赖按钮文案
     palBtn.dataset.commandPaletteTrigger = "1";
@@ -508,7 +509,8 @@ export class Editor {
     bar.appendChild(probeHook);
 
     // 账号入口（登录 / 订阅）
-    this.accountBtn = button(Session.label(), () => openAccountMenu(this.accountBtn), {
+    const accountLabel = Session.loggedIn() ? Session.label() : text("未登录", "Sign In");
+    this.accountBtn = button(accountLabel, () => openAccountMenu(this.accountBtn), {
       variant: "ghost",
       size: "sm",
       iconPath: I.account
@@ -520,14 +522,14 @@ export class Editor {
 
   private buildActivity(): void {
     const items: ActivityItem[] = [
-      { id: "explorer", title: "资源管理器 (Ctrl+Shift+E)", icon: "explorer", onClick: () => {} },
-      { id: "search", title: "搜索 (Ctrl+Shift+F)", icon: "search", onClick: () => {} },
-      { id: "script", title: "剧本 Scripts", icon: "script", onClick: () => {} },
-      { id: "modules", title: "模块与规则", icon: "module", onClick: () => {} },
-      { id: "prefabs", title: "预制体 Prefab", icon: "pack", onClick: () => {} },
-      { id: "package", title: "打包 BWE", icon: "packageBox", onClick: () => {} },
-      { id: "ai", title: "AI 助手", icon: "sparkles", onClick: () => {} },
-      { id: "settings", title: "设置", icon: "settings", bottom: true, onClick: () => {} }
+      { id: "explorer", title: text("资源管理器 (Ctrl+Shift+E)", "Explorer (Ctrl+Shift+E)"), icon: "explorer", onClick: () => {} },
+      { id: "search", title: text("搜索 (Ctrl+Shift+F)", "Search (Ctrl+Shift+F)"), icon: "search", onClick: () => {} },
+      { id: "script", title: text("剧本 Scripts", "Scripts"), icon: "script", onClick: () => {} },
+      { id: "modules", title: text("模块与规则", "Modules & Rules"), icon: "module", onClick: () => {} },
+      { id: "prefabs", title: text("预制体 Prefab", "Prefabs"), icon: "pack", onClick: () => {} },
+      { id: "package", title: text("打包 BWE", "Build & Export"), icon: "packageBox", onClick: () => {} },
+      { id: "ai", title: text("AI 助手", "AI Assistant"), icon: "sparkles", onClick: () => {} },
+      { id: "settings", title: text("设置", "Settings"), icon: "settings", bottom: true, onClick: () => {} }
     ];
     this.shell.buildActivity(items, (id) => this.onActivity(id));
     this.shell.setActiveActivity("explorer");
@@ -591,18 +593,18 @@ export class Editor {
     const body = this.shell.sidebarBody;
 
     const head = el("div", { class: "sidebar-head" });
-    this.sidebarTitle = el("span", null, "资源管理器");
+    this.sidebarTitle = el("span", null, text("资源管理器", "Explorer"));
     head.appendChild(this.sidebarTitle);
     head.appendChild(el("div", { class: "spacer" }));
     // 二态按钮：折叠 ↔ 展开。
     // 修复的 bug：原来写死 toggleSidebar(true)，点多少次都是折叠，
     // 用户看到的是「折叠按钮不能展开东西」。
-    const collapseBtn = button("折叠", () => this.shell.toggleSidebar(), {
+    const collapseBtn = button(text("折叠", "Collapse"), () => this.shell.toggleSidebar(), {
       size: "sm",
       variant: "ghost",
       iconPath: I.sidebarToggle,
       className: "sidebar-collapse-btn",
-      title: "折叠 / 展开侧边栏（Ctrl+B）"
+      title: text("折叠 / 展开侧边栏（Ctrl+B）", "Collapse / expand sidebar (Ctrl+B)")
     });
     // 稳定锚点：验收脚本用 [data-sidebar-collapse] 点击，不依赖按钮文案
     collapseBtn.dataset.sidebarCollapse = "1";
@@ -616,15 +618,15 @@ export class Editor {
     // 资源管理器：原有左栏内容原样搬进来
     this.explorerTab = new Tabbed(
       [
-        { id: "assets", label: "素材", hint: "图片与音频；拖到画布上使用", render: renderAssetPanel },
-        { id: "modules", label: "模块", hint: "可以加到对象身上的行为积木", render: renderModulePanel },
-        { id: "prefabs", label: "预制体", hint: "可反复摆放的对象模板", render: renderPrefabPanel },
-        { id: "scenes", label: "场景", hint: "地图列表与图层", render: renderScenePanel }
+        { id: "assets", label: text("素材", "Assets"), hint: text("图片与音频；拖到画布上使用", "Images and audio; drag onto the canvas to use"), render: renderAssetPanel },
+        { id: "modules", label: text("模块", "Modules"), hint: text("可以加到对象身上的行为积木", "Behavior blocks you can attach to objects"), render: renderModulePanel },
+        { id: "prefabs", label: text("预制体", "Prefabs"), hint: text("可反复摆放的对象模板", "Reusable object templates"), render: renderPrefabPanel },
+        { id: "scenes", label: text("场景", "Scenes"), hint: text("地图列表与图层", "Maps and layers"), render: renderScenePanel }
       ],
       "assets"
     );
     this.sidebarViewHost.appendChild(this.explorerTab.root);
-    this.sidebarTitle.textContent = "资源管理器";
+    this.sidebarTitle.textContent = text("资源管理器", "Explorer");
   }
 
   /**
@@ -645,19 +647,19 @@ export class Editor {
     this.sidebarViewHost.replaceChildren();
     switch (view) {
       case "search":
-        this.sidebarTitle.textContent = "搜索";
+        this.sidebarTitle.textContent = text("搜索", "Search");
         renderSearchPanel(this.sidebarViewHost);
         break;
       case "settings":
-        this.sidebarTitle.textContent = "工程设置";
+        this.sidebarTitle.textContent = text("工程设置", "Project Settings");
         renderSettingsPanel(this.sidebarViewHost);
         break;
       case "script":
-        this.sidebarTitle.textContent = "剧本列表";
+        this.sidebarTitle.textContent = text("剧本列表", "Scripts");
         renderScriptList(this.sidebarViewHost);
         break;
       default:
-        this.sidebarTitle.textContent = "资源管理器";
+        this.sidebarTitle.textContent = text("资源管理器", "Explorer");
         this.sidebarViewHost.appendChild(this.explorerTab.root);
         break;
     }
@@ -674,7 +676,10 @@ export class Editor {
           "pos",
           isUiScene(store.scene)
             ? `px ${Math.round(x)}, ${Math.round(y)}`
-            : `格 ${Math.round(x / (store.project?.tileSize ?? 32))}, ${Math.round(y / (store.project?.tileSize ?? 32))}`
+            : text(
+                `格 ${Math.round(x / (store.project?.tileSize ?? 32))}, ${Math.round(y / (store.project?.tileSize ?? 32))}`,
+                `tile ${Math.round(x / (store.project?.tileSize ?? 32))}, ${Math.round(y / (store.project?.tileSize ?? 32))}`
+              )
         );
         this.setCell("hit", hit ? hit.name : "—");
       },
@@ -684,7 +689,7 @@ export class Editor {
 
     this.registerTab({
       id: "canvas",
-      label: "画布",
+      label: text("画布", "Canvas"),
       icon: "scene",
       fixed: true,
       render: (host) => this.renderCanvasTab(host)
@@ -703,9 +708,11 @@ export class Editor {
     const toolGroup = el("div", { class: "group" });
     this.toolButtons.clear();
     for (const t of TOOLS) {
-      const b = iconButton(iconForTool(t.id), `${t.cn} ${t.en}（${t.key}）｜${t.hint}`, () => {
+      const toolName = text(t.cn, t.en);
+      const toolHint = text(t.hint, t.hintEn);
+      const b = iconButton(iconForTool(t.id), `${toolName} (${t.key}) | ${toolHint}`, () => {
         store.setTool(t.id);
-        this.hint(`${t.cn}：${t.hint}`);
+        this.hint(`${toolName}: ${toolHint}`);
       });
       this.toolButtons.set(t.id, b);
       toolGroup.appendChild(b);
@@ -714,26 +721,26 @@ export class Editor {
     bar.appendChild(el("div", { class: "sep" }));
 
     const toggles = el("div", { class: "group" });
-    toggles.appendChild(toggleIcon(I.grid, "显示网格 Grid", () => store.showGrid, (v) => { store.showGrid = v; this.canvas.requestPaint(); }));
-    toggles.appendChild(toggleIcon(I.snap, "吸附到网格 Snap", () => store.snapToGrid, (v) => { store.snapToGrid = v; this.hint(v ? "吸附已开启" : "吸附已关闭，可以自由摆放"); }));
-    toggles.appendChild(toggleIcon(I.bounds, "显示碰撞体 Collider", () => store.showColliders, (v) => { store.showColliders = v; this.canvas.requestPaint(); }));
-    toggles.appendChild(toggleIcon(I.zone, "显示触发区 Trigger", () => store.showZones, (v) => { store.showZones = v; this.canvas.requestPaint(); }));
+    toggles.appendChild(toggleIcon(I.grid, text("显示网格 Grid", "Show Grid"), () => store.showGrid, (v) => { store.showGrid = v; this.canvas.requestPaint(); }));
+    toggles.appendChild(toggleIcon(I.snap, text("吸附到网格 Snap", "Snap to Grid"), () => store.snapToGrid, (v) => { store.snapToGrid = v; this.hint(text(v ? "吸附已开启" : "吸附已关闭，可以自由摆放", v ? "Snap enabled" : "Snap disabled; free placement enabled")); }));
+    toggles.appendChild(toggleIcon(I.bounds, text("显示碰撞体 Collider", "Show Colliders"), () => store.showColliders, (v) => { store.showColliders = v; this.canvas.requestPaint(); }));
+    toggles.appendChild(toggleIcon(I.zone, text("显示触发区 Trigger", "Show Trigger Areas"), () => store.showZones, (v) => { store.showZones = v; this.canvas.requestPaint(); }));
     // 运行时视口取景框：用户在一张大图上摆东西时，唯一的「画面边界」参照。
-    toggles.appendChild(toggleIcon(I.scene, "显示运行时视口（1280×720 窗口范围）", () => store.showViewport, (v) => { store.showViewport = v; this.canvas.requestPaint(); }));
+    toggles.appendChild(toggleIcon(I.scene, text("显示运行时视口（1280×720 窗口范围）", "Show Runtime Viewport (1280×720)"), () => store.showViewport, (v) => { store.showViewport = v; this.canvas.requestPaint(); }));
     bar.appendChild(toggles);
     bar.appendChild(el("div", { class: "sep" }));
 
     // 缩放
     const zoomGroup = el("div", { class: "group" });
-    zoomGroup.appendChild(iconButton(I.zoomOut, "缩小", () => this.canvas.setZoom(this.canvas.getZoom() / 1.2)));
+    zoomGroup.appendChild(iconButton(I.zoomOut, text("缩小", "Zoom Out"), () => this.canvas.setZoom(this.canvas.getZoom() / 1.2)));
     this.zoomLabel = el("span", { class: "muted tabular nowrap" }, "100%");
     this.zoomLabel.style.minWidth = "44px";
     this.zoomLabel.style.textAlign = "center";
     this.zoomLabel.style.fontSize = "12px";
     zoomGroup.appendChild(this.zoomLabel);
-    zoomGroup.appendChild(iconButton(I.zoomIn, "放大", () => this.canvas.setZoom(this.canvas.getZoom() * 1.2)));
-    zoomGroup.appendChild(iconButton(I.fit, "聚焦选中对象 / 缩放到整张地图（F）", () => this.canvas.fitOrFocus()));
-    zoomGroup.appendChild(iconButton(I.target, "缩放到整张地图", () => this.canvas.zoomToFit()));
+    zoomGroup.appendChild(iconButton(I.zoomIn, text("放大", "Zoom In"), () => this.canvas.setZoom(this.canvas.getZoom() * 1.2)));
+    zoomGroup.appendChild(iconButton(I.fit, text("聚焦选中对象 / 缩放到整张地图（F）", "Fit Selection / Whole Map (F)"), () => this.canvas.fitOrFocus()));
+    zoomGroup.appendChild(iconButton(I.target, text("缩放到整张地图", "Zoom to Fit Map"), () => this.canvas.zoomToFit()));
     bar.appendChild(zoomGroup);
 
     bar.appendChild(el("div", { class: "spacer" }));
@@ -741,12 +748,12 @@ export class Editor {
     // 高频动作留按钮，低频的收进「更多」菜单。
     // 为什么收：1280x720 下工具条是横向滚动的，右端按钮会被辅助栏截掉半截，
     // 用户不知道要横滚。收进菜单后主操作区永远完整可见。
-    bar.appendChild(button("保存", () => void saveProjectFile(), { size: "sm", variant: "primary", iconPath: I.save, title: "保存工程（Ctrl+S）" }));
+    bar.appendChild(button(text("保存", "Save"), () => void saveProjectFile(), { size: "sm", variant: "primary", iconPath: I.save, title: text("保存工程（Ctrl+S）", "Save project (Ctrl+S)") }));
     // v4：「预览」（编辑器内静态画布）已废弃，这里换成「试跑」——
     // 真的起 Java 窗口跑工程自己的脚本，才是用户想看的"效果"。
     // 静态画布能看的其实编辑器主视图已经给了（同一套 painter、同一个场景），
     // 再弹一个只读副本既不多信息，又比真跑更容易让人误以为"游戏就是这样"。
-    bar.appendChild(button("试跑", () => void this.openPlaytest(), { size: "sm", iconPath: I.play, title: "在本机启动 Java 窗口真跑这个工程（F6）" }));
+    bar.appendChild(button(text("试跑", "Playtest"), () => void this.openPlaytest(), { size: "sm", iconPath: I.play, title: text("在本机启动 Java 窗口真跑这个工程（F6）", "Run this project in a local Java window (F6)") }));
     bar.appendChild(this.moreButton());
 
     view.appendChild(bar);
@@ -757,21 +764,21 @@ export class Editor {
 
   /** 画布工具条的「更多」按钮：装低频动作，保证窄窗口下主按钮不被截断。 */
   private moreButton(): HTMLButtonElement {
-    const b = button("更多", () => {
+    const b = button(text("更多", "More"), () => {
       const r = b.getBoundingClientRect();
       contextMenu(r.left - 70, r.bottom + 4, [
-        { label: "删除选中对象", key: "Delete", onClick: () => this.canvas.deleteSelection() },
-        { label: "复制选中对象", key: "Ctrl+D", onClick: () => this.duplicateSelection() },
+        { label: text("删除选中对象", "Delete Selected Object"), key: "Delete", onClick: () => this.canvas.deleteSelection() },
+        { label: text("复制选中对象", "Duplicate Selected Object"), key: "Ctrl+D", onClick: () => this.duplicateSelection() },
         { divider: true },
-        { label: "打开模块编辑器", key: "M", onClick: () => this.openModuleEditorForSelection() },
+        { label: text("打开模块编辑器", "Open Module Editor"), key: "M", onClick: () => this.openModuleEditorForSelection() },
         { divider: true },
-        { label: "打包到 BWE", onClick: () => void openBwePackager() },
-        { label: "导出 Web 游戏包", onClick: () => this.exportWeb() }
+        { label: text("打包到 BWE", "Package for BWE"), onClick: () => void openBwePackager() },
+        { label: text("导出 Web 游戏包", "Export Web Game"), onClick: () => this.exportWeb() }
       ]);
     }, {
       size: "sm",
       iconPath: I.chevronDown,
-      title: "删除 / 复制 / 模块 / 打包"
+      title: text("删除 / 复制 / 模块 / 打包", "Delete / Duplicate / Modules / Package")
     });
     return b;
   }
@@ -796,14 +803,14 @@ export class Editor {
       if (id === "script") {
         this.registerTab({
           id: "script",
-          label: "剧本",
+          label: text("剧本", "Scripts"),
           icon: "script",
           render: (host) => renderScriptEditor(host)
         });
       } else if (id === "package") {
         this.registerTab({
           id: "package",
-          label: "打包",
+          label: text("打包", "Build & Export"),
           icon: "packageBox",
           render: (host) => this.renderPackageTab(host)
         });
@@ -861,7 +868,7 @@ export class Editor {
       }
 
       if (!tab.fixed) {
-        const close = el("span", { class: "tab-close", title: "关闭标签" });
+        const close = el("span", { class: "tab-close", title: text("关闭标签", "Close Tab") });
         close.appendChild(svg(I.close, 11));
         close.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -893,7 +900,7 @@ export class Editor {
       bar.appendChild(btn);
     }
 
-    const spacer = el("div", { class: "tabs-spacer", title: "双击关闭其他标签" });
+    const spacer = el("div", { class: "tabs-spacer", title: text("双击关闭其他标签", "Double-click to close other tabs") });
     spacer.addEventListener("dblclick", () => this.closeOtherTabs());
     bar.appendChild(spacer);
   }
@@ -921,20 +928,22 @@ export class Editor {
     host.replaceChildren();
     const box = el("div", { class: "col" });
     box.style.padding = "16px";
-    box.appendChild(el("div", { class: "group-label" }, "打包到 BWE"));
+    box.appendChild(el("div", { class: "group-label" }, text("打包到 BWE", "Build & Export")));
     box.appendChild(
       el(
         "div",
         { class: "hint" },
-        "把当前工程打成 Windows EXE / Android APK，或直接在本机起 Java 窗口试跑。\n"
-        + "点下面的按钮打开打包工作台：它会在本机调用 JDK 的 jpackage，全程日志同时写进底部「输出」面板。"
+        text(
+          "把当前工程打成 WebGL2 网页包 / Windows EXE / Android APK，或直接在本机起 Java 窗口试跑。\n点下面的按钮打开打包工作台：Web 包会同时生成校验清单，桌面打包会调用本机 JDK。",
+          "Build a WebGL2 web package, Windows EXE, or Android APK, or run the project in a local Java window.\nOpen the packaging workbench below. Web exports include an integrity manifest; desktop builds use the local JDK."
+        )
       )
     );
     const row = el("div", { class: "row tight" });
-    row.appendChild(button("打开打包工作台", () => void openBwePackager(), { variant: "primary", iconPath: I.exportImg }));
+    row.appendChild(button(text("打开打包工作台", "Open Packaging Workbench"), () => void openBwePackager(), { variant: "primary", iconPath: I.exportImg }));
     row.appendChild(
       button(
-        "查看输出",
+        text("查看输出", "View Output"),
         () => {
           this.setBottomTab("output");
           this.shell.togglePanel(false);
@@ -951,7 +960,7 @@ export class Editor {
   private buildAux(): void {
     const aux = this.shell.auxPanel;
     const head = el("div", { class: "aux-head" });
-    head.appendChild(el("div", { class: "group-label" }, "检查器"));
+    head.appendChild(el("div", { class: "group-label" }, text("检查器", "Inspector")));
     aux.appendChild(head);
 
     const body = el("div", { class: "aux-body" });
@@ -959,13 +968,13 @@ export class Editor {
 
     this.auxTab = new Tabbed(
       [
-        { id: "inspector", label: "对象", hint: "选中对象的属性与挂载模块", render: renderInspector },
-        { id: "layers", label: "图层", hint: "图层可见性与锁定", render: renderScenePanel },
-        { id: "outline", label: "大纲", hint: "场景中所有对象的树状列表", render: renderOutlinePanel },
+        { id: "inspector", label: text("对象", "Object"), hint: text("选中对象的属性与挂载模块", "Properties and modules of the selected object"), render: renderInspector },
+        { id: "layers", label: text("图层", "Layers"), hint: text("图层可见性与锁定", "Layer visibility and locking"), render: renderScenePanel },
+        { id: "outline", label: text("大纲", "Outline"), hint: text("场景中所有对象的树状列表", "Tree view of all objects in the scene"), render: renderOutlinePanel },
         // 光照面板：总开关 / 烘焙 / 光源清单。放右栏而不是左栏资源管理器：
         // 它改的是「这张地图现在什么天气」，与对象属性是同一级别的东西，
         // 且烘焙按钮点完要立刻在画布上看到效果 —— 右栏离画布最近。
-        { id: "lighting", label: "光照", hint: "2D 光照：总开关、烘焙、光源清单", render: renderLightingPanel }
+        { id: "lighting", label: text("光照", "Lighting"), hint: text("2D 光照：总开关、烘焙、光源清单", "2D lighting master switch, baking, and light list"), render: renderLightingPanel }
       ],
       "inspector"
     );
@@ -989,12 +998,12 @@ export class Editor {
       return b;
     };
 
-    setTab("problems", "问题 Problems", "problems");
-    setTab("output", "输出 Output", "terminal");
+    setTab("problems", text("问题 Problems", "Problems"), "problems");
+    setTab("output", text("输出 Output", "Output"), "terminal");
     // ⚠ 这个标签现在的作用是「展开右侧 AI 栏」，不是「切底部面板」。
     //    保留 `data-panel-tab="ai"` 锚点是为了不破坏已有验收脚本与用户习惯；
     //    但点击行为必须走 focusAiPanel（否则会切到一个空的底部面板）。
-    const aiTab = setTab("ai", "AI 助手", "sparkles");
+    const aiTab = setTab("ai", text("AI 助手", "AI Assistant"), "sparkles");
     aiTab.addEventListener("click", (e) => {
       e.stopPropagation();
       this.focusAiPanel();
@@ -1008,19 +1017,19 @@ export class Editor {
     const actions = el("div", { class: "panel-actions" });
     head.appendChild(actions);
     actions.appendChild(
-      button("清空", () => this.clearCurrentBottomPanel(), {
+      button(text("清空", "Clear"), () => this.clearCurrentBottomPanel(), {
         size: "sm",
         variant: "ghost",
         iconPath: I.trash,
-        title: "清空当前面板内容"
+        title: text("清空当前面板内容", "Clear the current panel")
       })
     );
     // 同样是二态（原来写死 true → 只能折不能展）
-    const panelToggleBtn = button("折叠", () => this.shell.togglePanel(), {
+    const panelToggleBtn = button(text("折叠", "Collapse"), () => this.shell.togglePanel(), {
       size: "sm",
       variant: "ghost",
       iconPath: I.panelToggle,
-      title: "折叠 / 展开底部面板（Ctrl+J）"
+      title: text("折叠 / 展开底部面板（Ctrl+J）", "Collapse / expand bottom panel (Ctrl+J)")
     });
     panelToggleBtn.dataset.panelToggle = "1";
     this.panelToggleBtn = panelToggleBtn;
@@ -1187,14 +1196,16 @@ export class Editor {
     // 标签条
     const bar = el("div", { class: "ai-dock-tabs" });
     const tabs: Array<{ id: "ai" | "kb"; label: string; icon: keyof typeof I }> = [
-      { id: "ai", label: "AI 助手", icon: "sparkles" },
-      { id: "kb", label: "项目知识库", icon: "explorer" }
+      { id: "ai", label: text("AI 助手", "AI Assistant"), icon: "sparkles" },
+      { id: "kb", label: text("项目知识库", "Project Knowledge"), icon: "explorer" }
     ];
     for (const t of tabs) {
       const b = el("button", {
         type: "button",
         class: "ai-dock-tab" + (this.aiDockTab === t.id ? " active" : ""),
-        title: t.id === "kb" ? "每轮 AI 执行完自动沉淀的本工程经验" : "与 AI 对话 / 改脚本",
+        title: t.id === "kb"
+          ? text("每轮 AI 执行完自动沉淀的本工程经验", "Project lessons saved automatically after each AI run")
+          : text("与 AI 对话 / 改脚本", "Chat with AI or edit scripts"),
         "data-ai-dock-tab": t.id
       });
       b.appendChild(svg(I[t.icon] as string, 13));
@@ -1298,24 +1309,33 @@ export class Editor {
     mk("hit", 140);
     mk("assets", 130);
 
-    this.hintEl = el("span", { class: "hint" }, STATUS_READY);
+    this.hintEl = el("span", { class: "hint" }, statusReady());
     bar.appendChild(this.hintEl);
 
     // AI 状态：拆成两个 cell。
     // 为什么拆：单 cell 在 1600 宽时也被省略号吃掉后半截，「命中率 / token」这些
     // 真正想让人看见的数字反而丢了。模型与用量分栏后每栏都短，永远不会互相挤。
-    this.aiCell = el("span", { class: "cell ai-model", title: "AI 当前模型" });
+    this.aiCell = el("span", { class: "cell ai-model", title: text("AI 当前模型", "Current AI model") });
     bar.appendChild(this.aiCell);
-    this.aiUsageCell = el("span", { class: "cell ai-usage", title: "本轮 token 用量与缓存命中率" });
+    this.aiUsageCell = el("span", {
+      class: "cell ai-usage",
+      title: text("本轮 token 用量与缓存命中率", "Token usage and cache hit rate for this session")
+    });
     bar.appendChild(this.aiUsageCell);
 
     // 桌面 / 网页模式标识：用户一眼知道自己在哪个壳里跑
     this.modeCell = el("span", { class: "cell mode-chip" });
-    this.modeCell.textContent = hostMode() === "desktop" ? "桌面版" : "网页版";
+    this.modeCell.textContent = hostMode() === "desktop" ? text("桌面版", "Desktop") : text("网页版", "Web");
     this.modeCell.title =
       hostMode() === "desktop"
-        ? "桌面客户端：/api 全部走主进程 IPC，不需要 npm run serve"
-        : "网页版：需要本地服务（npm run serve）才能打包/试运行";
+        ? text(
+          "桌面客户端：/api 全部走主进程 IPC，不需要 npm run serve",
+          "Desktop client: all /api calls use main-process IPC; npm run serve is not required"
+        )
+        : text(
+          "网页版：需要本地服务（npm run serve）才能打包/试运行",
+          "Web version: run the local service (npm run serve) to package or playtest"
+        );
     bar.appendChild(this.modeCell);
     if (hostMode() !== "desktop") this.modeCell.classList.add("web");
   }
@@ -1332,7 +1352,7 @@ export class Editor {
     window.clearTimeout(this.hintTimer);
     this.hintTimer = window.setTimeout(() => {
       this.hintEl.classList.remove("flash");
-      this.hintEl.textContent = STATUS_READY;
+      this.hintEl.textContent = statusReady();
     }, 4200);
   }
 
@@ -1343,9 +1363,12 @@ export class Editor {
   refreshChrome(): void {
     this.titleEl.textContent = store.title();
     const scene = store.scene;
-    this.setCell("scene", scene ? `${scene.name}　${scene.objects.length} 对象` : "无场景");
-    this.setCell("sel", `选中 ${store.selection.length}`);
-    this.setCell("assets", `素材 ${store.assets.length}`);
+    this.setCell("scene", scene ? text(
+      `${scene.name}　${scene.objects.length} 对象`,
+      `${scene.name} · ${scene.objects.length} objects`
+    ) : text("无场景", "No scene"));
+    this.setCell("sel", text(`选中 ${store.selection.length}`, `Selected ${store.selection.length}`));
+    this.setCell("assets", text(`素材 ${store.assets.length}`, `Assets ${store.assets.length}`));
     if (this.zoomLabel) this.zoomLabel.textContent = Math.round((this.canvas?.getZoom() ?? 1) * 100) + "%";
     this.refreshToolbarState();
     if (this.scriptDirtyDot) this.scriptDirtyDot.style.display = store.dirty ? "" : "none";
@@ -1356,9 +1379,9 @@ export class Editor {
     const tok = ai.usage
       ? `${ai.usage.inputTokens + ai.usage.cacheReadTokens}/${ai.usage.outputTokens}`
       : "—";
-    this.aiCell.textContent = `AI ${ai.model || (ai.mock ? "本地演示" : "—")}`;
-    this.aiUsageCell.textContent = `命中 ${hit}% · token ${tok}`;
-    this.modeCell.textContent = hostMode() === "desktop" ? "桌面版" : "网页版";
+    this.aiCell.textContent = `AI ${ai.model || (ai.mock ? text("本地演示", "Local demo") : "—")}`;
+    this.aiUsageCell.textContent = text(`命中 ${hit}% · token ${tok}`, `Hit ${hit}% · tokens ${tok}`);
+    this.modeCell.textContent = hostMode() === "desktop" ? text("桌面版", "Desktop") : text("网页版", "Web");
   }
 
   refreshPanels(): void {
@@ -1405,10 +1428,13 @@ export class Editor {
     await new Promise<void>((r) => window.setTimeout(r, 0));
     const out = await bakeSceneLighting(store.scene, store.project);
     if (!out.ok) {
-      warn(`烘焙没做成：${out.error}`);
+      warn(text(`烘焙没做成：${out.error}`, `Lighting bake failed: ${out.error}`));
       return;
     }
-    ok(`光照已烘焙：${out.texW}×${out.texH} · ${out.lights} 盏灯 · ${Math.round(out.ms)} ms`);
+    ok(text(
+      `光照已烘焙：${out.texW}×${out.texH} · ${out.lights} 盏灯 · ${Math.round(out.ms)} ms`,
+      `Lighting baked: ${out.texW}×${out.texH} · ${out.lights} light(s) · ${Math.round(out.ms)} ms`
+    ));
     for (const w of out.warnings) warn(w);
   }
 
@@ -1416,14 +1442,17 @@ export class Editor {
   private addLightAtViewCenter(): void {
     const scene = store.scene;
     if (!scene) {
-      warn("先打开一张场景");
+      warn(text("先打开一张场景", "Open a scene first"));
       return;
     }
     const c = this.canvas.viewCenterWorld();
     this.canvas.addLightAt(c.x, c.y);
     // 光照总开关没开时，提醒一句（不擅自改工程级设置：用户可能只是想先摆灯）
     if (!scene.lighting?.enabled) {
-      this.hint("已放好光源。光照总开关还关着：到右栏「光照」页打开才能看到夜色");
+      this.hint(text(
+        "已放好光源。光照总开关还关着：到右栏「光照」页打开才能看到夜色",
+        "Light added. The lighting master switch is still off; enable it in Lighting on the right to see the night effect."
+      ));
     }
   }
 
@@ -1468,8 +1497,8 @@ export class Editor {
     const rail = el("button", {
       type: "button",
       class: "sidebar-rail",
-      title: "展开侧边栏（Ctrl+B）",
-      "aria-label": "展开侧边栏",
+      title: text("展开侧边栏（Ctrl+B）", "Expand Sidebar (Ctrl+B)"),
+      "aria-label": text("展开侧边栏", "Expand Sidebar"),
       "aria-expanded": "false"
     });
     rail.dataset.sidebarToggle = "1";
@@ -1490,8 +1519,10 @@ export class Editor {
   private syncLayoutAffordances(st: { sidebar: boolean; panel: boolean; ai?: boolean }): void {
     const sb = this.sidebarToggleBtn;
     if (sb) {
-      sb.textContent = st.sidebar ? "展开" : "折叠";
-      sb.title = st.sidebar ? "展开侧边栏（Ctrl+B）" : "折叠侧边栏（Ctrl+B）";
+      sb.textContent = st.sidebar ? text("展开", "Expand") : text("折叠", "Collapse");
+      sb.title = st.sidebar
+        ? text("展开侧边栏（Ctrl+B）", "Expand Sidebar (Ctrl+B)")
+        : text("折叠侧边栏（Ctrl+B）", "Collapse Sidebar (Ctrl+B)");
       sb.setAttribute("aria-expanded", st.sidebar ? "false" : "true");
       // 图标方向也要跟着翻转（同一份描边路径，靠 CSS rotate）
       sb.classList.toggle("is-collapsed", st.sidebar);
@@ -1501,8 +1532,10 @@ export class Editor {
 
     const pb = this.panelToggleBtn;
     if (pb) {
-      pb.textContent = st.panel ? "展开" : "折叠";
-      pb.title = st.panel ? "展开底部面板（Ctrl+J）" : "折叠底部面板（Ctrl+J）";
+      pb.textContent = st.panel ? text("展开", "Expand") : text("折叠", "Collapse");
+      pb.title = st.panel
+        ? text("展开底部面板（Ctrl+J）", "Expand Bottom Panel (Ctrl+J)")
+        : text("折叠底部面板（Ctrl+J）", "Collapse Bottom Panel (Ctrl+J)");
       pb.setAttribute("aria-expanded", st.panel ? "false" : "true");
       pb.classList.toggle("is-collapsed", st.panel);
     }
@@ -1512,15 +1545,19 @@ export class Editor {
     const aiTab = this.bottomTabButtons.get("ai");
     if (aiTab && typeof st.ai === "boolean") {
       aiTab.classList.toggle("active", !st.ai);
-      aiTab.title = st.ai ? "展开右侧 AI 栏" : "AI 栏已展开（点击聚焦）";
+      aiTab.title = st.ai
+        ? text("展开右侧 AI 栏", "Expand AI Panel")
+        : text("AI 栏已展开（点击聚焦）", "AI panel is open (click to focus)");
     }
 
     const ab = this.aiToggleBtn;
     if (ab && typeof st.ai === "boolean") {
-      ab.textContent = st.ai ? "展开" : "收起";
+      ab.textContent = st.ai ? text("展开", "Expand") : text("收起", "Collapse");
       // 提示里不再写「Ctrl+Shift+A 收起」：那个键现在是"进出 AI 界面"，
       // 写成收起会让用户按下去后看到界面铺满，以为是 bug。
-      ab.title = st.ai ? "展开 AI 栏（收起态点这里恢复右侧栏）" : "收起 AI 栏（想整块屏给 AI 用请按 Ctrl+Shift+A）";
+      ab.title = st.ai
+        ? text("展开 AI 栏（收起态点这里恢复右侧栏）", "Expand AI panel (click here to restore the right sidebar)")
+        : text("收起 AI 栏（想整块屏给 AI 用请按 Ctrl+Shift+A）", "Collapse AI panel (press Ctrl+Shift+A for the full AI workspace)");
       ab.setAttribute("aria-expanded", st.ai ? "false" : "true");
     }
 
@@ -1637,7 +1674,15 @@ export class Editor {
       { id: "view.commandPalette", title: "命令面板", key: "Ctrl+Shift+P", group: "视图", icon: "search", run: () => openCommandPalette() },
       { id: "view.toggleLighting", title: "切换光照预览显示", group: "视图", icon: "light", hint: "只影响编辑器的近似预览，不改工程数据、不影响导出/运行", run: () => {
         store.showLighting = !store.showLighting;
-        this.hint(store.showLighting ? "光照预览已开启（近似效果，完整效果请烘焙）" : "光照预览已关闭（看清素材本色）");
+        this.hint(store.showLighting
+          ? text(
+            "光照预览已开启（近似效果，完整效果请烘焙）",
+            "Lighting preview enabled (approximate; bake for the final result)"
+          )
+          : text(
+            "光照预览已关闭（看清素材本色）",
+            "Lighting preview disabled (showing original asset colors)"
+          ));
         this.canvas.requestPaint();
       } },
 
@@ -1682,17 +1727,25 @@ export class Editor {
       { id: "project.quickRunStop", title: "停止试跑", group: "工程", hidden: true, run: () => {
         void apiFetch("/api/quick-run/stop", { method: "POST" })
           .then((r) => r.json())
-          .then((d: { stopped?: boolean }) => info((d as { stopped?: boolean })?.stopped ? "已停止试跑" : "当前没有在跑的试跑进程"))
-          .catch(() => warn("停止试跑失败，可手动结束 java 进程"));
+          .then((d: { stopped?: boolean }) => info((d as { stopped?: boolean })?.stopped
+            ? text("已停止试跑", "Playtest stopped")
+            : text("当前没有在跑的试跑进程", "No playtest process is running")))
+          .catch(() => warn(text("停止试跑失败，可手动结束 java 进程", "Failed to stop the playtest; end the Java process manually")));
       } },
       { id: "project.reveal", title: "在文件管理器中显示工程", group: "工程", hidden: true, run: () => {
         const p = store.project;
         if (!p) return;
-        warn("网页版无法定位工程文件；桌面版请用「文件 → 打开工程」查看最近列表");
+        warn(text(
+          "网页版无法定位工程文件；桌面版请用「文件 → 打开工程」查看最近列表",
+          "The web version cannot reveal project files on disk. In the desktop app, use File → Open Project to view recent files."
+        ));
       } },
       { id: "script.openInVscode", title: "用 VS Code 打开当前脚本", group: "剧本", hidden: true, run: () => {
         requestOpenScriptPanel();
-        info("已切到剧本面板：点右上「VS Code 打开」把他写进文件");
+        info(text(
+          "已切到剧本面板：点右上「VS Code 打开」把他写进文件",
+          "Switched to the Scripts panel. Click Open in VS Code at the top right to write it to disk."
+        ));
       } },
       { id: "script.checkAll", title: "检查全部 JS 脚本", group: "剧本", hidden: true, run: () => {
         this.checkAllScripts();
@@ -1721,17 +1774,20 @@ export class Editor {
   private checkAllScripts(): void {
     const p = store.project;
     if (!p) {
-      info("先打开一个工程");
+      info(text("先打开一个工程", "Open a project first"));
       return;
     }
     const names = Object.keys(p.scripts).filter((n) => p.scripts[n]?.lang === "js" || (p.scripts[n] && !p.scripts[n].lang));
     if (!names.length) {
-      info("工程里没有 JS 脚本");
+      info(text("工程里没有 JS 脚本", "This project has no JS scripts"));
       return;
     }
     let done = 0;
     const total = names.length;
-    appendOutput("脚本检查", `开始检查 ${total} 个 JS 脚本…`);
+    appendOutput(text("脚本检查", "Script Check"), text(
+      `开始检查 ${total} 个 JS 脚本…`,
+      `Checking ${total} JS script(s)…`
+    ));
     for (const name of names) {
       const src = p.scripts[name]?.source ?? "";
       void import("../core/diagnostics.ts").then(async ({ setProblems, clearProblems }) => {
@@ -1742,7 +1798,10 @@ export class Editor {
             body: JSON.stringify({ source: src, name })
           });
           if (!r.ok) {
-            appendOutput("脚本检查", `「${name}」诊断服务不可用（HTTP ${r.status}）`, "warn");
+            appendOutput(text("脚本检查", "Script Check"), text(
+              `「${name}」诊断服务不可用（HTTP ${r.status}）`,
+              `Diagnostics service unavailable for "${name}" (HTTP ${r.status})`
+            ), "warn");
           } else {
             const data = (await r.json()) as { diagnostics?: { line: number; col: number; severity: string; message: string }[] };
             const diags = data.diagnostics ?? [];
@@ -1750,7 +1809,7 @@ export class Editor {
               id: `js:${name}#${i}`,
               severity: (d.severity === "warning" ? "warn" : d.severity === "error" ? "error" : "info") as "error" | "warn" | "info",
               source: "js" as const,
-              sourceLabel: `剧本 · ${name}`,
+              sourceLabel: text(`剧本 · ${name}`, `Scripts · ${name}`),
               scriptName: name,
               scriptLang: "js" as const,
               line: d.line,
@@ -1759,10 +1818,18 @@ export class Editor {
             }));
             if (list.length) setProblems(`js:${name}`, list);
             else clearProblems(`js:${name}`);
-            appendOutput("脚本检查", `「${name}」：${diags.filter((d) => d.severity === "error").length} 错误 / ${diags.filter((d) => d.severity !== "error").length} 警告`);
+            const errors = diags.filter((d) => d.severity === "error").length;
+            const warnings = diags.filter((d) => d.severity !== "error").length;
+            appendOutput(text("脚本检查", "Script Check"), text(
+              `「${name}」：${errors} 错误 / ${warnings} 警告`,
+              `"${name}": ${errors} error(s) / ${warnings} warning(s)`
+            ));
           }
         } catch (e) {
-          appendOutput("脚本检查", `「${name}」检查失败：${(e as Error).message}`, "error");
+          appendOutput(text("脚本检查", "Script Check"), text(
+            `「${name}」检查失败：${(e as Error).message}`,
+            `Check failed for "${name}": ${(e as Error).message}`
+          ), "error");
         }
         done++;
         if (done === total) {
@@ -1779,7 +1846,7 @@ export class Editor {
     if (!p || !p.scripts[name]) return;
     p.scripts[name].source = code;
     store.markDirty();
-    window.dispatchEvent(new CustomEvent("bwe:commit", { detail: { label: "AI 改脚本" } }));
+    window.dispatchEvent(new CustomEvent("bwe:commit", { detail: { label: text("AI 改脚本", "AI Script Edit") } }));
     /**
      * ⚠ 这里必须**同步提交快照**，不能用 scheduleSnapshot 的 320ms 防抖。
      *
@@ -1790,7 +1857,7 @@ export class Editor {
      *   或者更糟：弹出的栈是**更早的**状态，界面跳回与预期完全不符。
      * 端到端验收（verify-script-write）就是靠这条断言抓到的。
      */
-    this.commit("AI 改脚本");
+    this.commit(text("AI 改脚本", "AI Script Edit"));
     // 编辑器与侧边栏列表都要重画（用户需要看见改动落进去了）
     if (this.activeTabId === "script") renderScriptEditor(this.shell.editorBody);
     if (this.currentSidebarView === "script") renderScriptList(this.sidebarViewHost);
@@ -1816,7 +1883,7 @@ export class Editor {
     }
     // 和 applyAiScript 一样必须**同步** commit：AI 改工程是一次离散动作，
     // 用 320ms 防抖会让用户看到结果后立刻 Ctrl+Z 时撤销到更早的状态。
-    this.commit("AI 改工程");
+    this.commit(text("AI 改工程", "AI Project Edit"));
     this.refreshPanels();
     // 场景结构变了，侧边栏若正停在世界视图上必须重建（否则列表里还是旧关卡）
     if (this.currentSidebarView === "explorer") this.explorerTab.refresh();
@@ -1859,15 +1926,25 @@ export class Editor {
       const s = readScript(project, args.name);
       if (!s) {
         return {
-          error: `脚本「${String(args.name ?? "")}」不存在`,
+          error: text(
+            `脚本「${String(args.name ?? "")}」不存在`,
+            `Script "${String(args.name ?? "")}" does not exist`
+          ),
           text:
-            `脚本「${String(args.name ?? "")}」不存在。`
-            + "先用 ListScripts 看现有脚本清单（名字必须完全一致，含中文空格）。"
+            text(
+              `脚本「${String(args.name ?? "")}」不存在。`
+                + "先用 ListScripts 看现有脚本清单（名字必须完全一致，含中文空格）。",
+              `Script "${String(args.name ?? "")}" does not exist. `
+                + "Use ListScripts first and match the script name exactly, including spaces."
+            )
         };
       }
       return {
         text:
-          `ReadScript(${s.name}) ${s.lang} · ${s.lines} 行 · 导出路径 ${s.file}\n`
+          text(
+            `ReadScript(${s.name}) ${s.lang} · ${s.lines} 行 · 导出路径 ${s.file}\n`,
+            `ReadScript(${s.name}) ${s.lang} · ${s.lines} line(s) · export path ${s.file}\n`
+          )
           + "```" + (s.lang === "js" ? "js" : "yarn") + "\n" + s.source + "\n```",
         meta: { kind: "script-read", name: s.name, lines: s.lines }
       };
@@ -1887,7 +1964,13 @@ export class Editor {
 
     // ---- 写类：全部经 scriptOps 判定，命中改动才落地 ----
     if (!project) {
-      return { error: "没有打开的工程", text: "没有打开的工程，无法读写脚本。请先在编辑器里打开一个工程。" };
+      return {
+        error: text("没有打开的工程", "No project open"),
+        text: text(
+          "没有打开的工程，无法读写脚本。请先在编辑器里打开一个工程。",
+          "No project is open, so scripts cannot be read or written. Open a project in the editor first."
+        )
+      };
     }
 
     let result: ScriptOpResult;
@@ -1901,14 +1984,17 @@ export class Editor {
     } else if (name === "DeleteScript") {
       result = deleteScript(project, args.name, { force: args.force === true });
     } else {
-      return { error: `未知脚本工具「${name}」`, text: `未知脚本工具「${name}」` };
+      return {
+        error: text(`未知脚本工具「${name}」`, `Unknown script tool "${name}"`),
+        text: text(`未知脚本工具「${name}」`, `Unknown script tool "${name}"`)
+      };
     }
 
-    const text = result.message;
+    const resultText = result.message;
     if (!result.ok) {
       return {
         error: result.reason || "failed",
-        text,
+        text: resultText,
         // `tool` 与 `ok` 显式带上：知识库按「工具类型」聚合（WriteScript/PatchScript/DeleteScript
         // 的语义完全不同，只靠 name 分不出来）；`ok:false` 是业务拒绝，要原样记进知识库
         // ——「为什么被拒绝」正是以后"别再这么写"的线索。
@@ -1921,7 +2007,7 @@ export class Editor {
       this.applyAiScript(String(result.name ?? ""), result.after);
     }
     return {
-      text,
+      text: resultText,
       meta: {
         kind: "script-op",
         tool: name,
@@ -1976,7 +2062,10 @@ export class Editor {
     onMenuCommand((raw) => {
       // 最近工程：open-recent:<绝对路径>，内容由主进程读好后另行推送
       if (raw.startsWith("open-recent:")) {
-        appendOutput("编辑器", `从最近工程打开：${raw.slice("open-recent:".length)}`);
+        appendOutput(text("编辑器", "Editor"), text(
+          `从最近工程打开：${raw.slice("open-recent:".length)}`,
+          `Open from recent project: ${raw.slice("open-recent:".length)}`
+        ));
         return;
       }
       // 直接映射到命令；搜索面板这类没有对应命令名的单独处理
@@ -1991,7 +2080,10 @@ export class Editor {
         return;
       }
       // 没有映射也不静默吞掉：写进输出面板，排查时一眼看到"菜单发了个我没接的命令"
-      appendOutput("编辑器", `未接的原生菜单命令：${raw}`, "warn");
+      appendOutput(text("编辑器", "Editor"), text(
+        `未接的原生菜单命令：${raw}`,
+        `Unhandled native menu command: ${raw}`
+      ), "warn");
     });
 
     // 原生「打开工程」：主进程读好内容直接送进来，渲染侧不碰磁盘
@@ -2000,9 +2092,9 @@ export class Editor {
         const parsed = JSON.parse(content) as unknown;
         const name = path.split(/[\/]/).pop() ?? "";
         this.setProject(parsed, name);
-        ok(`已打开：${name}`);
+        ok(text(`已打开：${name}`, `Opened: ${name}`));
       } catch (e) {
-        error(`打开工程失败：${(e as Error).message}`);
+        error(text(`打开工程失败：${(e as Error).message}`, `Failed to open project: ${(e as Error).message}`));
       }
     });
   }
@@ -2146,7 +2238,7 @@ export class Editor {
       if (tool && !ctrl) {
         store.setTool(tool);
         const meta = TOOLS.find((x) => x.id === tool);
-        if (meta) this.hint(`${meta.cn}：${meta.hint}`);
+        if (meta) this.hint(text(`${meta.cn}：${meta.hint}`, `${meta.en}: ${meta.hintEn}`));
       }
     });
   }
@@ -2161,17 +2253,23 @@ export class Editor {
     const scene = store.scene;
     if (!scene) return null;
     return [
-      { label: "复制一份", key: "Ctrl+D", onClick: () => this.duplicateSelection() },
-      { label: "上移一层", key: "Ctrl+↑", onClick: () => this.nudgeZ(obj, 1) },
-      { label: "下移一层", key: "Ctrl+↓", onClick: () => this.nudgeZ(obj, -1) },
-      { label: "置顶", onClick: () => this.sendZ(obj, "top") },
-      { label: "置底", onClick: () => this.sendZ(obj, "bottom") },
-      { divider: true },
-      { label: obj.locked ? "解锁" : "锁定（防止误拖）", onClick: () => { obj.locked = !obj.locked; store.markDirty(); this.refreshPanels(); } },
-      { label: obj.visible ? "隐藏" : "显示", onClick: () => { obj.visible = !obj.visible; store.markDirty(); this.canvas.requestPaint(); } },
+      { label: text("复制一份", "Duplicate"), key: "Ctrl+D", onClick: () => this.duplicateSelection() },
+      { label: text("上移一层", "Move Up One Layer"), key: "Ctrl+↑", onClick: () => this.nudgeZ(obj, 1) },
+      { label: text("下移一层", "Move Down One Layer"), key: "Ctrl+↓", onClick: () => this.nudgeZ(obj, -1) },
+      { label: text("置顶", "Bring to Front"), onClick: () => this.sendZ(obj, "top") },
+      { label: text("置底", "Send to Back"), onClick: () => this.sendZ(obj, "bottom") },
       { divider: true },
       {
-        label: "从这里对齐到格中心",
+        label: obj.locked ? text("解锁", "Unlock") : text("锁定（防止误拖）", "Lock (Prevent Accidental Drag)"),
+        onClick: () => { obj.locked = !obj.locked; store.markDirty(); this.refreshPanels(); }
+      },
+      {
+        label: obj.visible ? text("隐藏", "Hide") : text("显示", "Show"),
+        onClick: () => { obj.visible = !obj.visible; store.markDirty(); this.canvas.requestPaint(); }
+      },
+      { divider: true },
+      {
+        label: text("从这里对齐到格中心", "Align to Tile Center"),
         onClick: () => {
           const t = store.project?.tileSize ?? 32;
           obj.x = Math.floor(obj.x / t) * t + t / 2;
@@ -2181,7 +2279,7 @@ export class Editor {
         }
       },
       {
-        label: "删除",
+        label: text("删除", "Delete"),
         key: "Delete",
         onClick: () => {
           scene.objects = scene.objects.filter((o) => o !== obj);
@@ -2208,7 +2306,9 @@ export class Editor {
     if (i < 0) return;
     const j = i + dir;
     if (j < 0 || j >= sameLayer.length) {
-      this.hint(dir > 0 ? "已经在最上层了" : "已经在最下层了");
+      this.hint(dir > 0
+        ? text("已经在最上层了", "Already at the top")
+        : text("已经在最下层了", "Already at the bottom"));
       return;
     }
     const tmp = sameLayer[i];
@@ -2238,7 +2338,7 @@ export class Editor {
   private duplicateSelection(): void {
     const scene = store.scene;
     if (!scene || !store.selection.length) {
-      this.hint("先选中要复制的对象");
+      this.hint(text("先选中要复制的对象", "Select objects to duplicate first"));
       return;
     }
     const t = store.project?.tileSize ?? 32;
@@ -2258,7 +2358,7 @@ export class Editor {
     store.selectMany(copies);
     store.markDirty();
     window.dispatchEvent(new CustomEvent("bwe:commit"));
-    ok(`已复制 ${copies.length} 个对象`);
+    ok(text(`已复制 ${copies.length} 个对象`, `Duplicated ${copies.length} object(s)`));
     this.canvas.requestPaint();
   }
 
@@ -2268,13 +2368,24 @@ export class Editor {
 
   private newProject(): void {
     const doNew = () => {
-      store.setProject(createProject("未命名工程"));
-      this.hint("新工程已创建，从左边「素材」导入图片开始");
+      store.setProject(createProject(text("未命名工程", "Untitled Project")));
+      this.hint(text(
+        "新工程已创建，从左边「素材」导入图片开始",
+        "New project created. Import images from Assets on the left to get started."
+      ));
       this.refreshPanels();
       this.canvas.zoomToFit();
     };
     if (store.dirty) {
-      void confirmDialog("当前工程还没保存", "新建会丢掉当前的改动。想留着的话先点「保存」。", "不保存，新建", true).then((y) => {
+      void confirmDialog(
+        text("当前工程还没保存", "The current project has unsaved changes"),
+        text(
+          "新建会丢掉当前的改动。想留着的话先点「保存」。",
+          "Creating a new project will discard these changes. Save first if you want to keep them."
+        ),
+        text("不保存，新建", "Discard and Create"),
+        true
+      ).then((y) => {
         if (y) doNew();
       });
       return;
@@ -2285,21 +2396,45 @@ export class Editor {
   private newExampleProject(): void {
     this.loadExampleProject(
       () => createExampleProject(),
-      "示例工程.bwproj",
-      "示例工程已载入：试着选中主角，点工具条「模块」打开独立编辑器；把素材拖到画布上试试。"
+      text("示例工程.bwproj", "ExampleProject.bwproj"),
+      text(
+        "示例工程已载入：试着选中主角，点工具条「模块」打开独立编辑器；把素材拖到画布上试试。",
+        "Example project loaded. Select the hero, open Modules from the canvas toolbar, or drag assets onto the canvas."
+      )
     );
   }
 
   private newBuiltinExample(id: ExampleId): void {
     const built = buildExample(id);
     const tips: Record<ExampleId, string> = {
-      minesweeper: "扫雷示例已载入：点「试跑」开窗口真玩（左键翻开、右键插旗、空白自动展开、首击必安全）；行数、列数、地雷数在「模块」→「扫雷棋盘」里改。",
-      dressup: "换装示例已载入：点「试跑」开窗口试玩（点击部件换装）；每个部位的造型和素材在「模块」→「换装部件」里改。",
-      "topdown-js": "俯视角 JS 示例已载入：脚本在「剧本」标签里切到 JS 看 player/chaser/npc/hud/system；点「试跑」直接开窗口。",
-      emergence: "涌现沙盘已载入：脚本在「剧本」标签（world/player/guard/civilian/bottle/hud）。点火看火势蔓延、烧穿木栅开路，守卫会被噪音引来——规则都在 bwe.material / bwe.field / bwe.ai 里组合。",
-      vampire: "吸血鬼幸存者已载入：点「试跑」开窗口真打。WASD 走位、武器自动开火、1/2/3 选强化、R 重开；六个脚本（player/enemy/bullet/gem/director/hud）都在「剧本」标签里。",
-      lighting: "2D 光照示例已载入：点「试跑」看夜晚的灯与影。按 R 切夜色档位（白天/黄昏/深夜/极暗）、按 B 手动重建动态贴图。画布上 5 盏灯各有用途——① 点光、② 聚光、③ 闪烁火把（不进烘焙）、④ 积木模块光、⑤ 墙前灯（演示遮挡阴影）。想试「一键烘焙」：右栏「光照」页 → 点烘焙按钮 → 再试跑对比。",
-      "alien-shooter": "孤胆枪手已载入：点「试跑」开窗口玩（鼠标按住开火）。WASD 按屏幕方向走、鼠标瞄准、按住左键连射、右键朝光标走；1~4 / Q E 切枪，R 重开。目标：清掉巢穴，打爆仓库西墙边的气瓶把裂墙炸开，钻进地下入口。8 个脚本（player/enemy/combat/fx/director/pickup/grenade/hud）都在「剧本」标签里；像素画与音效由 web/tools/gen-alien-shooter.mjs 程序生成。"
+      minesweeper: text(
+        "扫雷示例已载入：点「试跑」开窗口真玩（左键翻开、右键插旗、空白自动展开、首击必安全）；行数、列数、地雷数在「模块」→「扫雷棋盘」里改。",
+        "Minesweeper example loaded. Click Playtest to try it: left-click reveals, right-click flags, empty cells auto-expand, and the first click is always safe. Edit rows, columns, and mine count in Modules → Minesweeper Board."
+      ),
+      dressup: text(
+        "换装示例已载入：点「试跑」开窗口试玩（点击部件换装）；每个部位的造型和素材在「模块」→「换装部件」里改。",
+        "Dress-up example loaded. Click Playtest and select parts to change outfits. Edit each part's looks and assets in Modules → Dress-up Part."
+      ),
+      "topdown-js": text(
+        "俯视角 JS 示例已载入：脚本在「剧本」标签里切到 JS 看 player/chaser/npc/hud/system；点「试跑」直接开窗口。",
+        "Top-down JS example loaded. Open Scripts, switch to JavaScript, and inspect player/chaser/npc/hud/system. Click Playtest to launch the game."
+      ),
+      emergence: text(
+        "涌现沙盘已载入：脚本在「剧本」标签（world/player/guard/civilian/bottle/hud）。点火看火势蔓延、烧穿木栅开路，守卫会被噪音引来——规则都在 bwe.material / bwe.field / bwe.ai 里组合。",
+        "Emergence sandbox loaded. Its scripts are under Scripts (world/player/guard/civilian/bottle/hud). Light a fire, watch it spread and burn through fences, and notice guards following noise. The rules combine bwe.material, bwe.field, and bwe.ai."
+      ),
+      vampire: text(
+        "吸血鬼幸存者已载入：点「试跑」开窗口真打。WASD 走位、武器自动开火、1/2/3 选强化、R 重开；六个脚本（player/enemy/bullet/gem/director/hud）都在「剧本」标签里。",
+        "Vampire Survivors example loaded. Click Playtest to play: WASD moves, weapons fire automatically, 1/2/3 selects upgrades, and R restarts. All six scripts are under Scripts."
+      ),
+      lighting: text(
+        "2D 光照示例已载入：点「试跑」看夜晚的灯与影。按 R 切夜色档位（白天/黄昏/深夜/极暗）、按 B 手动重建动态贴图。画布上 5 盏灯各有用途——① 点光、② 聚光、③ 闪烁火把（不进烘焙）、④ 积木模块光、⑤ 墙前灯（演示遮挡阴影）。想试「一键烘焙」：右栏「光照」页 → 点烘焙按钮 → 再试跑对比。",
+        "2D lighting example loaded. Click Playtest to see night lighting and shadows. R cycles the darkness preset and B rebuilds dynamic lighting. The five lights demonstrate point, spot, flickering torch, module-attached, and wall-shadow behavior. To compare baking, open Lighting on the right, click Bake, then playtest again."
+      ),
+      "alien-shooter": text(
+        "孤胆枪手已载入：点「试跑」开窗口玩（鼠标按住开火）。WASD 按屏幕方向走、鼠标瞄准、按住左键连射、右键朝光标走；1~4 / Q E 切枪，R 重开。目标：清掉巢穴，打爆仓库西墙边的气瓶把裂墙炸开，钻进地下入口。8 个脚本（player/enemy/combat/fx/director/pickup/grenade/hud）都在「剧本」标签里；像素画与音效由 web/tools/gen-alien-shooter.mjs 程序生成。",
+        "Alien Shooter example loaded. Click Playtest to play: hold left-click to fire, use WASD to move, aim with the mouse, right-click to move toward the cursor, 1–4 or Q/E to switch weapons, and R to restart. Clear the nest, shoot the tanks beside the warehouse wall to blast it open, and enter the underground passage. All eight scripts are under Scripts; sprites and sounds are generated by web/tools/gen-alien-shooter.mjs."
+      )
     };
     this.loadExampleProject(() => built.project, built.fileName, tips[id]);
   }
@@ -2319,9 +2454,12 @@ export class Editor {
     };
     if (store.dirty) {
       void confirmDialog(
-        "当前工程还没保存",
-        "载入示例会丢掉当前的改动。想留着的话先点「保存」。",
-        "不保存，载入示例",
+        text("当前工程还没保存", "The current project has unsaved changes"),
+        text(
+          "载入示例会丢掉当前的改动。想留着的话先点「保存」。",
+          "Loading an example will discard these changes. Save first if you want to keep them."
+        ),
+        text("不保存，载入示例", "Discard and Load Example"),
         true
       ).then((y) => {
         if (y) doNew();
@@ -2334,7 +2472,9 @@ export class Editor {
   private openModuleEditorForSelection(): void {
     const obj = store.single;
     if (!obj) {
-      warn(store.selection.length > 1 ? "模块编辑器一次只编辑一个对象，请先单选" : "先在画布上选中一个对象");
+      warn(store.selection.length > 1
+        ? text("模块编辑器一次只编辑一个对象，请先单选", "The Module Editor edits one object at a time. Select a single object first.")
+        : text("先在画布上选中一个对象", "Select an object on the canvas first."));
       return;
     }
     openModuleEditor(obj);
@@ -2358,7 +2498,7 @@ export class Editor {
    */
   private async openPlaytest(): Promise<void> {
     if (!store.project) {
-      warn("先打开一个工程");
+      warn(text("先打开一个工程", "Open a project first"));
       return;
     }
     await openBwePackager();
@@ -2414,7 +2554,10 @@ export class Editor {
     store.setProject(normalized, fileName, projectPath);
     this.refreshPanels();
     this.canvas.zoomToFit();
-    appendOutput("编辑器", `已载入工程「${normalized.name}」：${normalized.scenes.length} 场景 / ${normalized.assets.length} 素材`);
+    appendOutput(text("编辑器", "Editor"), text(
+      `已载入工程「${normalized.name}」：${normalized.scenes.length} 场景 / ${normalized.assets.length} 素材`,
+      `Loaded project "${normalized.name}": ${normalized.scenes.length} scene(s) / ${normalized.assets.length} asset(s)`
+    ));
   }
 
   getProject(): Project | null {
@@ -2439,10 +2582,13 @@ export class Editor {
     void import("../data/packs.ts").then(({ applyPack }) => {
       const r = applyPack(objectId, pack);
       if (!r) return;
-      const parts = [`新增 ${r.added} 块`];
-      if (r.overwritten) parts.push(`覆盖 ${r.overwritten} 块`);
-      ok(`已套用「${pack.name}」：${parts.join("，")}`);
-      this.scheduleSnapshot("套用规则包");
+      const parts = [text(`新增 ${r.added} 块`, `${r.added} added`)];
+      if (r.overwritten) parts.push(text(`覆盖 ${r.overwritten} 块`, `${r.overwritten} overwritten`));
+      ok(text(
+        `已套用「${pack.name}」：${parts.join("，")}`,
+        `Applied "${pack.name}": ${parts.join(", ")}`
+      ));
+      this.scheduleSnapshot(text("套用规则包", "Apply Rule Pack"));
       this.refreshPanels();
     });
   }
@@ -2510,23 +2656,23 @@ export class Editor {
   undo(): void {
     const prev = this.undoStack.pop();
     if (!prev) {
-      info("没有可以撤销的步骤了");
+      info(text("没有可以撤销的步骤了", "Nothing left to undo"));
       return;
     }
     this.redoStack.push(this.snapshot());
     this.applySnapshot(prev);
-    info("已撤销");
+    info(text("已撤销", "Undone"));
   }
 
   redo(): void {
     const next = this.redoStack.pop();
     if (!next) {
-      info("没有可以重做的步骤了");
+      info(text("没有可以重做的步骤了", "Nothing left to redo"));
       return;
     }
     this.undoStack.push(this.snapshot());
     this.applySnapshot(next);
-    info("已重做");
+    info(text("已重做", "Redone"));
   }
 
   private applySnapshot(json: string): void {
@@ -2554,7 +2700,7 @@ export class Editor {
        */
       window.dispatchEvent(new CustomEvent("bwe:refresh-script-ui"));
     } catch (e) {
-      error(`撤销失败：${(e as Error).message}`);
+      error(text(`撤销失败：${(e as Error).message}`, `Undo failed: ${(e as Error).message}`));
     } finally {
       this.suppressSnapshot = false;
       this.suppressHistoryReset = false;
@@ -2602,19 +2748,27 @@ function toggleIcon(
 function openAccountMenu(anchor: HTMLElement): void {
   const r = anchor.getBoundingClientRect();
   const s = Session;
+  const plan = s.plan();
   const items = s.loggedIn()
     ? [
-      { label: `已登录：${s.currentUser()?.displayName ?? ""}`, disabled: true },
-      { label: `订阅计划：${s.plan().cn}`, disabled: true },
+      { label: text(`已登录：${s.currentUser()?.displayName ?? ""}`, `Signed in: ${s.currentUser()?.displayName ?? ""}`), disabled: true },
+      { label: text(`订阅计划：${plan.cn}`, `Plan: ${planName(plan)}`), disabled: true },
       { divider: true },
-      { label: "查看订阅计划", onClick: () => s.openPlansDialog() },
-      { label: "退出登录", onClick: () => { s.logout(); ok("已退出登录"); window.dispatchEvent(new CustomEvent("bwe:refresh")); } }
+      { label: text("查看订阅计划", "View Plans"), onClick: () => s.openPlansDialog() },
+      {
+        label: text("退出登录", "Sign Out"),
+        onClick: () => {
+          s.logout();
+          ok(text("已退出登录", "Signed out"));
+          window.dispatchEvent(new CustomEvent("bwe:refresh"));
+        }
+      }
     ]
     : [
-      { label: "登录 / 注册", onClick: () => s.openLoginDialog() },
-      { label: "查看订阅计划", onClick: () => s.openPlansDialog() },
+      { label: text("登录 / 注册", "Sign In / Register"), onClick: () => s.openLoginDialog() },
+      { label: text("查看订阅计划", "View Plans"), onClick: () => s.openPlansDialog() },
       { divider: true },
-      { label: "（不登录也能完整使用编辑器）", disabled: true }
+      { label: text("（不登录也能完整使用编辑器）", "(The full editor works without signing in)"), disabled: true }
     ];
   contextMenu(r.left - 120, r.bottom + 4, items);
 }
@@ -2634,44 +2788,75 @@ export function showQuickStartBanner(): void {
   if (document.querySelector("[data-quickstart-banner]")) return;
   const bar = el("div", { class: "quickstart-banner", "data-quickstart-banner": "1" });
   bar.appendChild(el("span", { class: "qs-ico" }, "💡"));
-  bar.appendChild(el("span", { class: "qs-text" }, "第一次用？三步就能上手：导入素材 → 拖到画布 → 加模块"));
-  const go = button("看引导", () => { bar.remove(); showQuickStart(); }, { size: "sm", variant: "primary" });
+  bar.appendChild(el(
+    "span",
+    { class: "qs-text" },
+    text(
+      "第一次用？三步就能上手：导入素材 → 拖到画布 → 加模块",
+      "New here? Get started in three steps: import assets → drag to canvas → add modules"
+    )
+  ));
+  const go = button(text("看引导", "Open Guide"), () => { bar.remove(); showQuickStart(); }, { size: "sm", variant: "primary" });
   go.dataset.quickstartOpen = "1";
   bar.appendChild(go);
-  const close = button("×", () => bar.remove(), { size: "sm", variant: "ghost", title: "不再提示" });
+  const close = button("×", () => bar.remove(), { size: "sm", variant: "ghost", title: text("不再提示", "Don't show again") });
   close.style.padding = "0 8px";
   close.dataset.quickstartClose = "1";
   bar.appendChild(close);
   document.body.appendChild(bar);
 }
 
-const QUICK_START_STEPS: { title: string; body: string; action: string }[] = [
+const QUICK_START_STEPS: {
+  titleZh: string;
+  titleEn: string;
+  bodyZh: string;
+  bodyEn: string;
+  actionZh: string;
+  actionEn: string;
+}[] = [
   {
-    title: "第一步：导入素材",
-    body: "左栏「素材」页，点「导入精灵」选几张图，或直接把文件拖进素材库。示例工程已内置几张彩色贴图，你也可以导入自己的。",
-    action: "左栏「素材」→ 导入精灵"
+    titleZh: "第一步：导入素材",
+    titleEn: "Step 1: Import Assets",
+    bodyZh: "左栏「素材」页，点「导入精灵」选几张图，或直接把文件拖进素材库。示例工程已内置几张彩色贴图，你也可以导入自己的。",
+    bodyEn: "Open Assets in the left sidebar and click Import Sprite, or drag files directly into the asset library. Example projects already include several colored textures, and you can import your own.",
+    actionZh: "左栏「素材」→ 导入精灵",
+    actionEn: "Left sidebar → Assets → Import Sprite"
   },
   {
-    title: "第二步：放到地图上",
-    body: "把素材从素材库拖到中间画布，就会在场景里创建一个对象。或选「画笔」工具（B 键）连续铺地块。",
-    action: "拖素材到画布，或按 B 键"
+    titleZh: "第二步：放到地图上",
+    titleEn: "Step 2: Place on the Map",
+    bodyZh: "把素材从素材库拖到中间画布，就会在场景里创建一个对象。或选「画笔」工具（B 键）连续铺地块。",
+    bodyEn: "Drag an asset from the library onto the canvas to create an object in the scene. You can also use Tile Paint (B) to place tiles continuously.",
+    actionZh: "拖素材到画布，或按 B 键",
+    actionEn: "Drag an asset onto the canvas, or press B"
   },
   {
-    title: "第三步：加模块让它动起来",
-    body: "选中画布上的对象，点画布工具条「模块」（或按 M）打开独立模块编辑器。左列是模块栈，右列是参数；模块是行为积木，不写代码也能做游戏逻辑。",
-    action: "选对象 → 工具条「模块」→ 添加模块"
+    titleZh: "第三步：加模块让它动起来",
+    titleEn: "Step 3: Add Modules to Bring It to Life",
+    bodyZh: "选中画布上的对象，点画布工具条「模块」（或按 M）打开独立模块编辑器。左列是模块栈，右列是参数；模块是行为积木，不写代码也能做游戏逻辑。",
+    bodyEn: "Select an object and click Modules in the canvas toolbar (or press M) to open the module editor. The left column holds the module stack and the right column holds its parameters. Modules are behavior building blocks that let you create game logic without writing code.",
+    actionZh: "选对象 → 工具条「模块」→ 添加模块",
+    actionEn: "Select an object → Modules → Add Module"
   },
   {
-    title: "第四步：做剧情触发",
-    body: "用「触发区」工具（Z 键）在画布拖出一块区域，给它加「进入触发区时」模块，再选一个对话剧本。玩家走进去就会触发剧情。",
-    action: "按 Z 键 → 画布拖区域 → 加模块"
+    titleZh: "第四步：做剧情触发",
+    titleEn: "Step 4: Create a Story Trigger",
+    bodyZh: "用「触发区」工具（Z 键）在画布拖出一块区域，给它加「进入触发区时」模块，再选一个对话剧本。玩家走进去就会触发剧情。",
+    bodyEn: "Use Trigger Area (Z) to drag an area on the canvas, attach an On Trigger Enter module, and choose a dialogue script. The story runs when the player enters the area.",
+    actionZh: "按 Z 键 → 画布拖区域 → 加模块",
+    actionEn: "Press Z → drag an area → add a module"
   },
   {
-    title: "第五步：保存工程",
-    body:
+    titleZh: "第五步：保存工程",
+    titleEn: "Step 5: Save the Project",
+    bodyZh:
       "Ctrl+S 保存。工程是 .bwproj 文件，可以拷给同事继续做，也可以用桌面版打开。\n"
       + "界面快捷键：Ctrl+B 折叠侧边栏 · Ctrl+J 折叠底部面板 · Ctrl+Shift+P 命令面板 · Ctrl+Shift+M 问题面板。",
-    action: "Ctrl+S 保存"
+    bodyEn:
+      "Press Ctrl+S to save. A project is a .bwproj file that you can share with teammates or open in the desktop app.\n"
+      + "Shortcuts: Ctrl+B toggle sidebar · Ctrl+J toggle bottom panel · Ctrl+Shift+P command palette · Ctrl+Shift+M problems panel.",
+    actionZh: "Ctrl+S 保存",
+    actionEn: "Ctrl+S to save"
   }
 ];
 
@@ -2681,7 +2866,7 @@ function showQuickStartStep(index: number): void {
   const last = index === total - 1;
 
   modal({
-    title: `快速上手（${index + 1}/${total}）`,
+    title: text(`快速上手（${index + 1}/${total}）`, `Quick Start (${index + 1}/${total})`),
     wide: true,
     closeOnMask: false,
     body: () => {
@@ -2693,27 +2878,34 @@ function showQuickStartStep(index: number): void {
       progress.appendChild(fill);
       box.appendChild(progress);
 
-      box.appendChild(el("div", { class: "t", style: { fontSize: "15px", fontWeight: "700", marginBottom: "4px" } }, cur.title));
+      box.appendChild(el(
+        "div",
+        { class: "t", style: { fontSize: "15px", fontWeight: "700", marginBottom: "4px" } },
+        text(cur.titleZh, cur.titleEn)
+      ));
       box.appendChild(
         el(
           "div",
           { class: "hint", style: { fontSize: "13px", lineHeight: "1.8", marginBottom: "8px", whiteSpace: "pre-wrap" } },
-          cur.body
+          text(cur.bodyZh, cur.bodyEn)
         )
       );
 
       const actionCard = el("div", { class: "card" });
-      actionCard.appendChild(el("header", null, "这次试着做"));
+      actionCard.appendChild(el("header", null, text("这次试着做", "Try This")));
       const actionBody = el("div", { class: "body" });
-      actionBody.appendChild(el("div", { class: "hint", style: { fontSize: "12.5px" } }, cur.action));
+      actionBody.appendChild(el("div", { class: "hint", style: { fontSize: "12.5px" } }, text(cur.actionZh, cur.actionEn)));
       actionCard.appendChild(actionBody);
       box.appendChild(actionCard);
 
       if (index === 0) {
         const keys = el("div", { class: "hint", style: { fontSize: "11.5px", color: "var(--text-3)", marginTop: "8px" } });
-        keys.textContent =
+        keys.textContent = text(
           "快捷键：V 选择 · B 画笔 · E 橡皮 · Z 触发区 · H 抓手 · M 模块编辑器 · F 缩放到地图 · "
-          + "Ctrl+S 保存 · Ctrl+B 侧边栏 · Ctrl+J 底部面板 · Ctrl+Shift+P 命令面板 · F1 再次打开本引导";
+            + "Ctrl+S 保存 · Ctrl+B 侧边栏 · Ctrl+J 底部面板 · Ctrl+Shift+P 命令面板 · F1 再次打开本引导",
+          "Shortcuts: V Select · B Tile Paint · E Erase · Z Trigger Area · H Pan · M Module Editor · F Fit Map · "
+            + "Ctrl+S Save · Ctrl+B Sidebar · Ctrl+J Bottom Panel · Ctrl+Shift+P Command Palette · F1 Reopen Guide"
+        );
         box.appendChild(keys);
       }
 
@@ -2721,14 +2913,14 @@ function showQuickStartStep(index: number): void {
     },
     actions: [
       {
-        label: last ? "完成引导" : "下一步",
+        label: last ? text("完成引导", "Finish") : text("下一步", "Next"),
         variant: "primary",
         onClick: (c) => {
           c();
           if (!last) showQuickStartStep(index + 1);
         }
       },
-      { label: "跳过引导", variant: "ghost", onClick: (c) => c() }
+      { label: text("跳过引导", "Skip Guide"), variant: "ghost", onClick: (c) => c() }
     ],
     onClose: () => {
       try { localStorage.setItem("bwe.seenQuickStart", "1"); } catch { /* ignore */ }
@@ -2738,41 +2930,53 @@ function showQuickStartStep(index: number): void {
 
 function showAbout(): void {
   modal({
-    title: "关于 BWE Studio",
+    title: text("关于 BWE Studio", "About BWE Studio"),
     body: () => {
       const box = el("div", { class: "col" });
       box.appendChild(
         el(
           "div",
           { class: "hint", style: { fontSize: "12.5px", lineHeight: "1.9" } },
-          "BWE Studio 是 BrokenWonderEngine 的可视化编辑前端，面向完全俯视角的奇幻 / 科幻 RPG。"
+          text(
+            "BWE Studio 是 BrokenWonderEngine 的可视化编辑前端，面向完全俯视角的奇幻 / 科幻 RPG。",
+            "BWE Studio is the visual editor for BrokenWonderEngine, designed for fully top-down fantasy and sci-fi RPGs."
+          )
         )
       );
       box.appendChild(
         el(
           "div",
           { class: "hint", style: { fontSize: "12.5px", lineHeight: "1.9" } },
-          "逻辑被拆成看得懂的积木模块：不写代码也能把一局游戏搭出来。剧本使用 Yarn Spinner 语法，可直接与社区工具互通。"
+          text(
+            "逻辑被拆成看得懂的积木模块：不写代码也能把一局游戏搭出来。剧本使用 Yarn Spinner 语法，可直接与社区工具互通。",
+            "Game logic is split into readable building-block modules, so you can build a game without writing code. Scripts use Yarn Spinner syntax and interoperate with community tools."
+          )
         )
       );
-      box.appendChild(el("div", { class: "group-label" }, "数据与隐私"));
+      box.appendChild(el("div", { class: "group-label" }, text("数据与隐私", "Data & Privacy")));
       box.appendChild(
         el(
           "div",
           { class: "hint", style: { fontSize: "12.5px", lineHeight: "1.9" } },
-          "素材与工程数据全部保存在你这台机器的本地（浏览器 IndexedDB / 桌面版本地目录），不会上传到任何服务器。账号与订阅为可选功能。"
+          text(
+            "素材与工程数据全部保存在你这台机器的本地（浏览器 IndexedDB / 桌面版本地目录），不会上传到任何服务器。账号与订阅为可选功能。",
+            "Assets and project data stay on this machine (IndexedDB in the browser or a local folder in the desktop app) and are never uploaded to a server. Accounts and subscriptions are optional."
+          )
         )
       );
-      box.appendChild(el("div", { class: "group-label" }, "开发者命令"));
+      box.appendChild(el("div", { class: "group-label" }, text("开发者命令", "Developer Commands")));
       box.appendChild(
         el(
           "div",
           { class: "hint mono", style: { fontSize: "11.5px", lineHeight: "1.8", whiteSpace: "pre-wrap" } },
-          "npm run typecheck   # 类型检查\nnpm run build       # 打包编辑器\nnpm run dev         # 本地服务 + 打开编辑器"
+          text(
+            "npm run typecheck   # 类型检查\nnpm run build       # 打包编辑器\nnpm run dev         # 本地服务 + 打开编辑器",
+            "npm run typecheck   # Type-check\nnpm run build       # Build editor\nnpm run dev         # Local server + open editor"
+          )
         )
       );
       return box;
     },
-    actions: [{ label: "关闭", variant: "primary", onClick: (c) => c() }]
+    actions: [{ label: text("关闭", "Close"), variant: "primary", onClick: (c) => c() }]
   });
 }

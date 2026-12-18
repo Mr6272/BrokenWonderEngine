@@ -15,6 +15,7 @@
  */
 
 import { el, svg } from "../core/dom.ts";
+import { text } from "../core/i18n.ts";
 import { I, type IconName } from "./icons.ts";
 
 /** 活动栏条目：一个图标 + 标题 + 点击后要做的事。 */
@@ -108,7 +109,13 @@ export class Shell {
     this.sidebar.appendChild(this.sidebarBody);
     sidebarWrap.appendChild(this.sidebar);
     // 侧边栏可拖宽：手柄放在 wrap 里，折叠时一起隐藏（留着会有一根能拖的悬空线）
-    this.sidebarResizer = el("div", { class: "sidebar-resizer", title: "拖动调整侧边栏宽度，双击恢复默认（Ctrl+B 折叠）" });
+    this.sidebarResizer = el("div", {
+      class: "sidebar-resizer",
+      title: text(
+        "拖动调整侧边栏宽度，双击恢复默认（Ctrl+B 折叠）",
+        "Drag to resize the sidebar; double-click to reset (Ctrl+B to collapse)"
+      )
+    });
     sidebarWrap.appendChild(this.sidebarResizer);
     main.appendChild(sidebarWrap);
 
@@ -139,7 +146,10 @@ export class Shell {
     // 让编辑区永远 flex:1 吃掉剩余空间，AI 栏自己也受 max-width 约束不会把画布挤没。
     this.aiResizer = el("div", {
       class: "ai-resizer",
-      title: "拖动调整 AI 栏宽度，双击恢复默认（Ctrl+Shift+A 折叠/展开）"
+      title: text(
+        "拖动调整 AI 栏宽度，双击恢复默认（Ctrl+Shift+A 折叠/展开）",
+        "Drag to resize the AI panel; double-click to reset (Ctrl+Shift+A to collapse or expand)"
+      )
     });
     main.appendChild(this.aiResizer);
     this.aiPanel = el("div", { class: "ai-dock" });
@@ -520,7 +530,10 @@ export class Shell {
     });
 
     // 底部面板高度
-    const panelResizer = el("div", { class: "panel-resizer", title: "拖动调整底部面板高度" });
+    const panelResizer = el("div", {
+      class: "panel-resizer",
+      title: text("拖动调整底部面板高度", "Drag to resize the bottom panel")
+    });
     this.root.insertBefore(panelResizer, this.panel);
     let pStartY = 0;
     let pStartH = 0;
