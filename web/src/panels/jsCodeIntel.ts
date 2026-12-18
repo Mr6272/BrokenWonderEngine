@@ -18,6 +18,7 @@
 
 import { appendOutput } from "../core/output.ts";
 import { apiFetch } from "../core/host.ts";
+import { text } from "../core/i18n.ts";
 
 export interface CompletionEntry {
   name: string;
@@ -62,7 +63,11 @@ function traceFailure(what: string, err: unknown): void {
   if (loggedOnce) return;
   loggedOnce = true;
   const msg = err instanceof Error ? err.message : String(err);
-  appendOutput("脚本语言服务", `${what}不可用，已降级（不影响编辑与保存）：${msg}`, "warn");
+  appendOutput(
+    text("脚本语言服务", "Script Language Service"),
+    text(`${what}不可用，已降级（不影响编辑与保存）：${msg}`, `${what} is unavailable; continuing without it (editing and saving are unaffected): ${msg}`),
+    "warn"
+  );
 }
 
 /** 统一的 POST 小工具：返回 null 表示"这条路不通，请按降级处理"。 */
@@ -101,7 +106,7 @@ export async function requestCompletion(
   const data = await postJson<{ ok?: boolean; entries?: CompletionEntry[]; isMemberAccess?: boolean; error?: string }>(
     "/api/script-complete",
     { source, offset },
-    "补全"
+    text("补全", "Completion")
   );
   if (!data || data.ok === false) return null;
   serviceSeenOk = true;
@@ -122,7 +127,7 @@ export async function requestQuickInfo(source: string, offset: number): Promise<
   const data = await postJson<{ ok?: boolean; info?: QuickInfo | null; error?: string }>(
     "/api/script-quickinfo",
     { source, offset },
-    "悬浮提示"
+    text("悬浮提示", "Hover Info")
   );
   if (!data || data.ok === false) return null;
   serviceSeenOk = true;
@@ -153,7 +158,7 @@ export async function requestDefinition(
   const data = await postJson<{ ok?: boolean; defs?: ReferenceHit[]; error?: string }>(
     "/api/script-definition",
     { files, active, offset },
-    "跳转定义"
+    text("跳转定义", "Go to Definition")
   );
   if (!data || data.ok === false) return { defs: [], ok: false };
   serviceSeenOk = true;
@@ -168,7 +173,7 @@ export async function requestReferences(
   const data = await postJson<{ ok?: boolean; refs?: ReferenceHit[]; error?: string }>(
     "/api/script-references",
     { files, active, offset },
-    "查找引用"
+    text("查找引用", "Find References")
   );
   if (!data || data.ok === false) return { refs: [], ok: false };
   serviceSeenOk = true;
@@ -201,7 +206,7 @@ export async function requestCompile(source: string, name: string): Promise<Comp
     diagnostics?: { line?: number; col?: number; severity?: string; message?: string }[];
     transpiled?: string;
     error?: string;
-  }>("/api/js-check", { source, name }, "编译");
+  }>("/api/js-check", { source, name }, text("编译", "Compile"));
   if (!data) return null;
   serviceSeenOk = true;
   const diagnostics: Diagnostic[] = [];
@@ -212,7 +217,7 @@ export async function requestCompile(source: string, name: string): Promise<Comp
       line: Number(raw.line) > 0 ? Number(raw.line) : 1,
       col: Number(raw.col) > 0 ? Number(raw.col) : undefined,
       severity: sev === "warn" || sev === "warning" ? "warn" : sev === "info" ? "info" : "error",
-      message: String(raw.message ?? "（没有说明）")
+      message: String(raw.message ?? text("（没有说明）", "(no message)"))
     });
   }
   return {

@@ -11,6 +11,7 @@
 
 import { normalizeProject, type Project, type AssetEntry, PROJECT_FORMAT, createProject, uid, createScene, createObject } from "../core/model.ts";
 import { store } from "../core/store.ts";
+import { pick, text } from "../core/i18n.ts";
 import { loadProjectBlob, saveProjectBlob, gcAssets } from "../data/assets.ts";
 import { error, info, ok, modal, confirmDialog } from "../ui/toast.ts";
 
@@ -39,7 +40,7 @@ function fsApi(): WithFs {
 export async function saveProjectFile(): Promise<boolean> {
   const p = store.project;
   if (!p) {
-    error("还没有工程可以保存");
+    error(text("还没有工程可以保存", "No project to save"));
     return false;
   }
   const json = JSON.stringify(p, null, 2);
@@ -52,7 +53,7 @@ export async function saveProjectFile(): Promise<boolean> {
       await w.close();
       store.markSaved();
       await saveProjectBlob(p);
-      ok("已保存");
+      ok(text("已保存", "Saved"));
       window.dispatchEvent(new CustomEvent("bwe:refresh"));
       return true;
     } catch {
@@ -66,7 +67,7 @@ export async function saveProjectFile(): Promise<boolean> {
     try {
       const h = await api.showSaveFilePicker({
         suggestedName: fileName(p),
-        types: [{ description: "BWE 工程", accept: { "application/json": [".bwproj"] } }]
+        types: [{ description: text("BWE 工程", "BWE Project"), accept: { "application/json": [".bwproj"] } }]
       });
       fileHandle = h;
       const w = await h.createWritable();
@@ -74,20 +75,20 @@ export async function saveProjectFile(): Promise<boolean> {
       await w.close();
       store.markSaved();
       await saveProjectBlob(p);
-      ok("已保存到文件");
+      ok(text("已保存到文件", "Saved to file"));
       window.dispatchEvent(new CustomEvent("bwe:refresh"));
       return true;
     } catch (e) {
       // 用户取消不算失败，安静退回本地保存
       if ((e as Error)?.name !== "AbortError") {
-        info("无法写入文件，已改为保存到浏览器本地");
+        info(text("无法写入文件，已改为保存到浏览器本地", "Could not write to the file; saved to browser storage instead"));
       }
     }
   }
 
   await saveProjectBlob(p);
   store.markSaved();
-  ok("已保存到浏览器本地（用「另存为」可导出成文件）");
+  ok(text("已保存到浏览器本地（用「另存为」可导出成文件）", "Saved in browser storage (use Save As to export a file)"));
   window.dispatchEvent(new CustomEvent("bwe:refresh"));
   return true;
 }
@@ -102,11 +103,11 @@ export function downloadProject(): void {
   a.download = fileName(p);
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  ok(`已导出 ${a.download}`);
+  ok(text(`已导出 ${a.download}`, `Exported ${a.download}`));
 }
 
 function fileName(p: Project): string {
-  const safe = (p.name || "未命名工程").replace(/[\\/:*?"<>|]/g, "_");
+  const safe = (p.name || text("未命名工程", "Untitled Project")).replace(/[\\/:*?"<>|]/g, "_");
   return `${safe}.bwproj`;
 }
 
@@ -115,7 +116,7 @@ export async function openProjectFile(): Promise<void> {
   if (api.showOpenFilePicker) {
     try {
       const [h] = await api.showOpenFilePicker({
-        types: [{ description: "BWE 工程", accept: { "application/json": [".bwproj", ".json"] } }]
+        types: [{ description: text("BWE 工程", "BWE Project"), accept: { "application/json": [".bwproj", ".json"] } }]
       });
       const f = await h.getFile();
       await applyFile(f, h);
@@ -137,8 +138,8 @@ export async function openProjectFile(): Promise<void> {
 
 async function applyFile(f: File, handle: ReadHandle | null): Promise<void> {
   try {
-    const text = await f.text();
-    const raw = JSON.parse(text);
+    const rawText = await f.text();
+    const raw = JSON.parse(rawText);
     const rawFormat = typeof raw === "object" && raw !== null && "format" in raw ? (raw as { format?: number }).format : undefined;
     const project = normalizeProject(raw);
 
@@ -158,9 +159,12 @@ async function applyFile(f: File, handle: ReadHandle | null): Promise<void> {
       // 只有同时具备可写能力的句柄才能用于后续覆盖保存
       fileHandle = handle && typeof (handle as SaveHandle).createWritable === "function" ? (handle as SaveHandle) : null;
       await saveProjectBlob(project);
-      ok(`已打开「${f.name}」`);
+      ok(text(`已打开「${f.name}」`, `Opened "${f.name}"`));
       if (rawFormat !== undefined && rawFormat < PROJECT_FORMAT) {
-        info(`工程是 v${rawFormat} 格式，已自动兼容到 v${PROJECT_FORMAT}，建议重新导出备份。`);
+        info(text(
+          `工程是 v${rawFormat} 格式，已自动兼容到 v${PROJECT_FORMAT}，建议重新导出备份。`,
+          `This project uses format v${rawFormat} and was upgraded to v${PROJECT_FORMAT}; consider exporting a fresh backup.`
+        ));
       }
       window.dispatchEvent(new CustomEvent("bwe:refresh"));
       window.dispatchEvent(new CustomEvent("bwe:fit"));
@@ -168,16 +172,19 @@ async function applyFile(f: File, handle: ReadHandle | null): Promise<void> {
 
     if (store.dirty) {
       const yes = await confirmDialog(
-        "当前工程还没保存",
-        "打开新工程会丢掉现在的改动，确定继续吗？",
-        "不保存，打开",
+        text("当前工程还没保存", "Unsaved project"),
+        text("打开新工程会丢掉现在的改动，确定继续吗？", "Opening another project will discard your current changes. Continue?"),
+        text("不保存，打开", "Discard and Open"),
         true
       );
       if (!yes) return;
     }
     await doOpen();
   } catch (e) {
-    error(`打不开这个文件：${(e as Error).message}。当前工程没有被改动。`);
+    error(text(
+      `打不开这个文件：${(e as Error).message}。当前工程没有被改动。`,
+      `Could not open this file: ${(e as Error).message}. The current project was not changed.`
+    ));
   }
 }
 
@@ -187,7 +194,7 @@ export async function bootstrapProject(editorSetter: (p: unknown, name?: string)
     const saved = await loadProjectBlob();
     if (saved) {
       editorSetter(saved, "");
-      info("接着上次继续");
+      info(text("接着上次继续", "Restored your previous session"));
       return;
     }
   } catch {
@@ -205,7 +212,7 @@ export function armStartupGuard(hasProject: () => boolean, fallback: () => void,
   window.setTimeout(() => {
     if (!hasProject()) {
       fallback();
-      info("本地工程读取超时，已为你新建一个空工程");
+      info(text("本地工程读取超时，已为你新建一个空工程", "Local project loading timed out; created an empty project"));
     }
   }, ms);
 }
@@ -227,13 +234,15 @@ export async function cleanupAssets(): Promise<void> {
   const p = store.project;
   if (!p) return;
   const removed = await gcAssets(p);
-  ok(removed > 0 ? `已清理 ${removed} 个不再使用的素材文件` : "没有可清理的素材");
+  ok(removed > 0
+    ? text(`已清理 ${removed} 个不再使用的素材文件`, `Removed ${removed} unused asset file(s)`)
+    : text("没有可清理的素材", "No unused assets to clean up"));
 }
 
 /** 内置示例工程：一张小地图、一个主角、一只巡逻敌人、一个箱子、一个触发区、一段对话。
  * 素材用数据 URL（内嵌 Base64 彩色方块），无需外部图片即可打开查看。 */
 export function createExampleProject(): Project {
-  const p = createProject("示例工程");
+  const p = createProject(text("示例工程", "Example Project"));
   p.tileSize = 32;
 
   // ---------- 内嵌素材（1×1 或小彩色图，Base64 PNG） ----------
@@ -251,29 +260,29 @@ export function createExampleProject(): Project {
     path: name,
     width: w,
     height: h,
-    group: "示例",
+    group: text("示例", "Examples"),
     hiddenFrames: [],
     frameDurations: []
   });
 
-  const heroAsset = makeAsset("主角精灵", red, 32, 32);
-  const enemyAsset = makeAsset("敌人精灵", green, 32, 32);
-  const boxAsset = makeAsset("箱子精灵", blue, 32, 32);
-  const zoneAsset = makeAsset("触发区贴图", yellow, 32, 32);
+  const heroAsset = makeAsset(text("主角精灵", "Hero Sprite"), red, 32, 32);
+  const enemyAsset = makeAsset(text("敌人精灵", "Enemy Sprite"), green, 32, 32);
+  const boxAsset = makeAsset(text("箱子精灵", "Crate Sprite"), blue, 32, 32);
+  const zoneAsset = makeAsset(text("触发区贴图", "Trigger Area Texture"), yellow, 32, 32);
 
   p.assets.push(heroAsset, enemyAsset, boxAsset, zoneAsset);
 
   // ---------- 场景 ----------
-  const scene = createScene("村口", 20, 15);
+  const scene = createScene(text("村口", "Village Entrance"), 20, 15);
   p.scenes[0] = scene;
 
   // 主角
   const hero = createObject("ACTOR", 64, 64);
-  hero.name = "主角";
+  hero.name = text("主角", "Hero");
   hero.assetId = heroAsset.id;
   hero.halfW = 14;
   hero.halfH = 14;
-  hero.tags = ["玩家"];
+  hero.tags = [text("玩家", "Player")];
   hero.modules.push({
     defId: "move.follow",
     trigger: "ALWAYS",
@@ -299,11 +308,11 @@ export function createExampleProject(): Project {
 
   // 巡逻敌人
   const enemy = createObject("ACTOR", 400, 200);
-  enemy.name = "巡逻卫兵";
+  enemy.name = text("巡逻卫兵", "Patrol Guard");
   enemy.assetId = enemyAsset.id;
   enemy.halfW = 14;
   enemy.halfH = 14;
-  enemy.tags = ["敌人"];
+  enemy.tags = [text("敌人", "Enemy")];
   enemy.modules.push({
     defId: "move.patrol",
     trigger: "ALWAYS",
@@ -322,11 +331,11 @@ export function createExampleProject(): Project {
 
   // 箱子
   const box = createObject("PROP", 200, 300);
-  box.name = "木箱";
+  box.name = text("木箱", "Wooden Crate");
   box.assetId = boxAsset.id;
   box.halfW = 14;
   box.halfH = 14;
-  box.tags = ["箱子"];
+  box.tags = [text("箱子", "Crate")];
   box.modules.push({
     defId: "detect.collider",
     trigger: null,
@@ -338,25 +347,29 @@ export function createExampleProject(): Project {
 
   // 触发区（进入后播放对话）
   const zone = createObject("ZONE", 500, 400);
-  zone.name = "对话触发区";
+  zone.name = text("对话触发区", "Dialogue Trigger");
   zone.halfW = 64;
   zone.halfH = 48;
   zone.assetId = zoneAsset.id;
-  zone.tags = ["触发区"];
+  zone.tags = [text("触发区", "Trigger Area")];
   zone.modules.push({
     defId: "dialogue.conversation",
     trigger: "ON_TRIGGER_ENTER",
-    values: { script: "", startNode: "开始", lockMovement: "开", portrait: "" },
+    values: { script: "", startNode: text("开始", "Start"), lockMovement: "开", portrait: "" },
     enabled: true,
     collapsed: false
   });
   scene.objects.push(zone);
 
   // 预置一段 Yarn 剧本
-  p.scripts["示例对话"] = {
-    name: "示例对话",
-    file: "示例对话.yarn",
-    source: `title: 开始\n\n- 冒险者：欢迎来到示例工程！\n- 这是一个由 BWE Studio 搭建的小地图。\n- 试着拖动主角、给敌人加模块、或把规则包套到其他对象上。\n=> END`
+  const exampleStory = text("示例对话", "Example Dialogue");
+  p.scripts[exampleStory] = {
+    name: exampleStory,
+    file: text("示例对话.yarn", "ExampleDialogue.yarn"),
+    source: text(
+      `title: 开始\n\n- 冒险者：欢迎来到示例工程！\n- 这是一个由 BWE Studio 搭建的小地图。\n- 试着拖动主角、给敌人加模块、或把规则包套到其他对象上。\n=> END`,
+      `title: Start\n\n- Adventurer: Welcome to the example project!\n- This is a small map created in BWE Studio.\n- Try moving the hero, adding modules to the enemy, or applying a rule pack to another object.\n=> END`
+    )
   };
 
   return p;
@@ -364,22 +377,35 @@ export function createExampleProject(): Project {
 
 export function showExportComingSoon(): void {
   modal({
-    title: "导出 Web 游戏包",
+    title: text("导出 Web 游戏包", "Export Web Game Package"),
     body: () =>
       (() => {
         const box = document.createElement("div");
         box.className = "col";
-        const lines = [
-          "这一步会生成一个自包含的 HTML5 游戏包：双击 index.html 就能玩，也可以直接上传到任意静态托管。",
-          "",
-          "计划包含：",
-          "· 引擎运行时（画布渲染、输入、寻路、碰撞）",
-          "· 你的地图数据与全部素材",
-          "· 模块模块翻译成的运行指令",
-          "· Yarn 剧本与对话界面",
-          "",
-          "当前版本先把编辑器做扎实，这一步紧接着做。"
-        ];
+        const lines = pick(
+          [
+            "这一步会生成一个自包含的 HTML5 游戏包：双击 index.html 就能玩，也可以直接上传到任意静态托管。",
+            "",
+            "计划包含：",
+            "· 引擎运行时（画布渲染、输入、寻路、碰撞）",
+            "· 你的地图数据与全部素材",
+            "· 模块模块翻译成的运行指令",
+            "· Yarn 剧本与对话界面",
+            "",
+            "当前版本先把编辑器做扎实，这一步紧接着做。"
+          ],
+          [
+            "This step creates a self-contained HTML5 game package that runs by opening index.html or uploading to any static host.",
+            "",
+            "It will include:",
+            "· The engine runtime (canvas rendering, input, pathfinding, and collision)",
+            "· Your map data and all assets",
+            "· Runtime instructions generated from modules",
+            "· Yarn stories and the dialogue UI",
+            "",
+            "The current release focuses on the editor; this export step comes next."
+          ]
+        );
         for (const l of lines) {
           const d = document.createElement("div");
           d.className = "hint";
@@ -389,6 +415,6 @@ export function showExportComingSoon(): void {
         }
         return box;
       })(),
-    actions: [{ label: "知道了", variant: "primary", onClick: (c) => c() }]
+    actions: [{ label: text("知道了", "Got It"), variant: "primary", onClick: (c) => c() }]
   });
 }

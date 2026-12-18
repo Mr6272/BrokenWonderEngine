@@ -16,6 +16,8 @@
 
 export type ThinkingPhase = "connecting" | "reasoning" | "answering" | "slow";
 
+import { text } from "../core/i18n.ts";
+
 /** 本地兜底升级阈值：超过这么久还没有任何事件，就把「正在连接」升级成「还在等」。 */
 const LOCAL_SLOW_MS = 800;
 
@@ -28,10 +30,12 @@ export interface ThinkingState {
 }
 
 const THINKING_COPY: Record<ThinkingPhase, (s: ThinkingState) => string> = {
-  connecting: () => "正在连接…",
-  reasoning: (s) => (s.chars > 0 ? `正在思考（已思考 ${s.chars} 字）` : "正在思考…"),
-  answering: () => "正在回复…",
-  slow: () => "还在等响应，可能网络慢或模型排队"
+  connecting: () => text("正在连接…", "Connecting…"),
+  reasoning: (s) => (s.chars > 0
+    ? text(`正在思考（已思考 ${s.chars} 字）`, `Thinking (${s.chars} characters so far)`)
+    : text("正在思考…", "Thinking…")),
+  answering: () => text("正在回复…", "Responding…"),
+  slow: () => text("还在等响应，可能网络慢或模型排队", "Still waiting for a response; the network may be slow or the model may be queued")
 };
 
 /** 当前请求的思考态；null = 没在思考（提示应完全消失）。 */
@@ -135,7 +139,9 @@ export function freezeThinkingForDemo(phase: ThinkingPhase, chars = 0): void {
   thinking = {
     phase,
     chars,
-    detail: phase === "reasoning" ? "（演示用的思考片段，仅用于展示折叠块的样子）" : ""
+    detail: phase === "reasoning"
+      ? text("（演示用的思考片段，仅用于展示折叠块的样子）", "(Demo reasoning snippet, shown only to preview the collapsed block)")
+      : ""
   };
 }
 

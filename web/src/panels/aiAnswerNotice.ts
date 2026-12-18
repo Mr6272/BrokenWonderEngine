@@ -22,6 +22,8 @@
 
 export type AnswerNoticeKind = "budget" | "truncated" | "stalled";
 
+import { text } from "../core/i18n.ts";
+
 /** 提示条数据（渲染层只负责摆 DOM，不在这里做任何文案判断）。 */
 export interface AnswerNotice {
   kind: AnswerNoticeKind;
@@ -56,15 +58,18 @@ function countOf(v: unknown): number | null {
  */
 function truncatedNotice(autoContinued: number | null): AnswerNotice {
   const skill = autoContinued !== null && autoContinued > 0
-    ? `已自动续写 ${autoContinued} 次仍不完整`
-    : "自动续写次数已用完";
+    ? text(`已自动续写 ${autoContinued} 次仍不完整`, `auto-continued ${autoContinued} time${autoContinued === 1 ? "" : "s"} but still incomplete`)
+    : text("自动续写次数已用完", "automatic continuation attempts were exhausted");
   return {
     kind: "truncated",
     tone: "warn",
-    title: "回答被 max_tokens 截断",
-    detail:
+    title: text("回答被 max_tokens 截断", "Response was truncated at max_tokens"),
+    detail: text(
       `回答在长度上限处被截断（${skill}），后半段内容不存在。`
       + "下一步：到「设置 → AI」调大「最大输出 token」，或换输出上限更高的模型，然后重发这一轮。",
+      `The response was truncated at the length limit (${skill}); the rest of the content does not exist. `
+      + "Next: go to Settings → AI and raise “Max output tokens”, or switch to a model with a higher output limit, then resend this turn."
+    ),
   };
 }
 
@@ -80,21 +85,31 @@ function budgetDetail(tb: Record<string, unknown>): string {
   const parts: string[] = [];
   const roundsUsed = countOf(tb["roundsUsed"]);
   const roundsMax = countOf(tb["roundsMax"]);
-  if (roundsUsed !== null && roundsMax !== null) parts.push(`用了 ${roundsUsed}/${roundsMax} 轮`);
+  if (roundsUsed !== null && roundsMax !== null) {
+    parts.push(text(`用了 ${roundsUsed}/${roundsMax} 轮`, `used ${roundsUsed}/${roundsMax} rounds`));
+  }
   const callsUsed = countOf(tb["callsUsed"]);
   const callsMax = countOf(tb["callsMax"]);
-  if (callsUsed !== null && callsMax !== null) parts.push(`调用了 ${callsUsed}/${callsMax} 次工具`);
+  if (callsUsed !== null && callsMax !== null) {
+    parts.push(text(`调用了 ${callsUsed}/${callsMax} 次工具`, `called tools ${callsUsed}/${callsMax} times`));
+  }
 
-  const usage = parts.length ? `本轮${parts.join("、")}，` : "本轮工具轮次/调用次数已达上限，";
-  return `${usage}不能再继续调用工具，已基于已有信息作答。`
-    + "要继续往下查，可以把问题拆小一点再问一轮（新一轮有自己的预算）。";
+  const usage = parts.length
+    ? text(`本轮${parts.join("、")}，`, `This turn ${parts.join(", ")}, `)
+    : text("本轮工具轮次/调用次数已达上限，", "Tool rounds/calls reached the limit this turn, ");
+  return text(
+    `${usage}不能再继续调用工具，已基于已有信息作答。`
+    + "要继续往下查，可以把问题拆小一点再问一轮（新一轮有自己的预算）。",
+    `${usage}so it cannot call more tools and answered using the information it already has. `
+    + "To keep investigating, break the question into smaller parts and ask again (a new turn gets its own budget)."
+  );
 }
 
 function budgetNotice(tb: Record<string, unknown>): AnswerNotice {
   return {
     kind: "budget",
     tone: "warn",
-    title: "本轮工具预算用完",
+    title: text("本轮工具预算用完", "Tool budget used up for this turn"),
     detail: budgetDetail(tb)
   };
 }
@@ -111,16 +126,20 @@ function stalledNotice(tb: Record<string, unknown>): AnswerNotice {
   const rounds = countOf(tb["roundsUsed"]);
   const calls = countOf(tb["callsUsed"]);
   const usage = rounds !== null || calls !== null
-    ? `本轮跑了 ${rounds ?? "?"} 轮、${calls ?? "?"} 次工具调用，`
+    ? text(`本轮跑了 ${rounds ?? "?"} 轮、${calls ?? "?"} 次工具调用，`, `This turn ran ${rounds ?? "?"} rounds and ${calls ?? "?"} tool calls, `)
     : "";
   return {
     kind: "stalled",
     tone: "warn",
-    title: "检测到工具调用在原地绕圈，已中止",
-    detail:
+    title: text("检测到工具调用在原地绕圈，已中止", "Stopped: tool calls were looping with no progress"),
+    detail: text(
       `${usage}其中连续多轮做的是**完全相同**的调用、拿到的结果也没有变化，`
       + "因此判定为绕圈并直接作答（工具本身没有次数上限，正常探索不会触发这个）。"
-      + "下一步：把问题描述得更具体（例如指出文件名与行号），或让我换一个角度重新查。"
+      + "下一步：把问题描述得更具体（例如指出文件名与行号），或让我换一个角度重新查。",
+      `${usage}several consecutive rounds made **identical** calls and got unchanged results, `
+      + "so this was treated as a loop and answered directly (tools have no call limit; normal exploration never triggers this). "
+      + "Next: describe the problem more specifically (e.g. name the file and line), or ask me to investigate from another angle."
+    )
   };
 }
 
@@ -135,10 +154,13 @@ function timeoutNotice(tb: Record<string, unknown>): AnswerNotice {
   return {
     kind: "stalled",
     tone: "warn",
-    title: "本轮耗时过长，已停止工具循环",
-    detail:
+    title: text("本轮耗时过长，已停止工具循环", "This turn took too long; tool loop stopped"),
+    detail: text(
       `${minutes !== null ? `本轮已跑 ${minutes} 分钟，` : ""}达到超时看门狗后停止继续查证并直接作答。`
-      + "下一步：把任务拆小一点再问一轮（新一轮重新计时），或告诉我具体文件/函数名以缩小范围。"
+      + "下一步：把任务拆小一点再问一轮（新一轮重新计时），或告诉我具体文件/函数名以缩小范围。",
+      `${minutes !== null ? `This turn ran for ${minutes} minutes; ` : ""}the timeout watchdog stopped further investigation and answered directly. `
+      + "Next: break the task into smaller parts and ask again (a new turn restarts the timer), or name the specific file/function to narrow the scope."
+    )
   };
 }
 

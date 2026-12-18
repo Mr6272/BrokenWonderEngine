@@ -12,6 +12,7 @@
 import type { AiModelEntry, AiStatus } from "../core/host.ts";
 import { countKeyBroken } from "./aiModelState.ts";
 import { reconcileKeyBroken } from "./keyBrokenReconcile.ts";
+import { text } from "../core/i18n.ts";
 
 export interface KeyBrokenView {
   /** 要显示的条数（0 = 不显示整条） */
@@ -40,8 +41,13 @@ export function keyBrokenViewOf(models: AiModelEntry[], st: AiStatus | null): Ke
   const count = check.shown;
   return {
     count,
-    title: `${count} 个模型的 API Key 需要重新粘贴`,
-    buttonLabel: count === 1 ? "去重填" : "查看并重填",
+    title: text(
+      `${count} 个模型的 API Key 需要重新粘贴`,
+      `${count} model API key${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} to be pasted again`
+    ),
+    buttonLabel: count === 1
+      ? text("去重填", "Re-enter")
+      : text("查看并重填", "Review & re-enter"),
     // 1 个时「去重填」直接定位，不需要列表（避免为最常见情况造两层导航）
     showList: count >= 2,
     brokenEntries: models.filter((m) => m.keyUndecryptable),

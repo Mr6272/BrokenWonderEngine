@@ -49,7 +49,7 @@ export function defaultSettings() {
        */
       maxTokens: 16384
     },
-    editor: { theme: "cream", uiScale: 1, autoSave: true },
+    editor: { theme: "cream", uiScale: 1, autoSave: true, language: "zh-CN" },
     // 记录 key 是否明文存的（见文件头注释）
     insecure: false,
     /**

@@ -9,6 +9,9 @@
  * 每条记录：{ name, signature, desc, group }，另有 phase2 标记（契约占位、当前不保证有行为）。
  */
 
+import { isEnglish } from "../core/i18n.ts";
+import { API_DESC_EN, API_GROUPS_EN } from "./apiDocs.en.ts";
+
 /** API 速查的分组（顺序即侧栏里的显示顺序）。 */
 export type ApiGroupId =
   | "life" | "world" | "entity" | "prefab" | "input" | "camera" | "time"
@@ -21,6 +24,8 @@ export interface ApiGroup {
   id: ApiGroupId;
   label: string;
   blurb: string;
+  labelEn: string;
+  blurbEn: string;
 }
 
 export interface ApiDoc {
@@ -36,35 +41,47 @@ export interface ApiDoc {
 }
 
 export const API_GROUPS: ApiGroup[] = [
-  { id: "life", label: "生命周期 Lifecycle", blurb: "运行时按事件调用脚本里的同名函数" },
-  { id: "world", label: "世界 world", blurb: "地图尺寸、查找 / 生成 / 销毁、全局事件" },
-  { id: "entity", label: "实体 Entity", blurb: "对象属性、模块、子精灵、血量" },
-  { id: "prefab", label: "预制体 prefab / pool", blurb: "模板注册、批量生成、对象池" },
-  { id: "input", label: "输入 input", blurb: "按键、鼠标、方向轴" },
-  { id: "camera", label: "相机 camera", blurb: "跟随、缩放、抖动、坐标换算" },
-  { id: "time", label: "时间 time", blurb: "时间 / 帧、延时与重复任务" },
-  { id: "draw", label: "绘制 draw", blurb: "HUD、文字、形状、精灵（立即模式）" },
-  { id: "audio", label: "音频 audio", blurb: "音效与背景音乐" },
-  { id: "save", label: "存档 save", blurb: "本地 JSON 存档与槽位" },
-  { id: "map", label: "网格与瓦片 grid / tilemap", blurb: "像素 ⇄ 格子、阻挡查询、射线" },
-  { id: "nav", label: "寻路 nav", blurb: "A* 寻路、视线判断、沿路径移动" },
-  { id: "interact", label: "交互 interact", blurb: "最近交互物、按键提示" },
-  { id: "spawner", label: "生成器 spawner", blurb: "定时刷怪 / 掉落" },
-  { id: "util", label: "辅助函数", blurb: "随机、夹取、插值、日志、跨脚本调用" },
-  { id: "material", label: "材质 material", blurb: "易燃 / 燃烧时长 / 导电 / 湿：涌现的第一性" },
-  { id: "field", label: "格子场 field", blurb: "火 / 水 / 烟 / 自定义通道的蔓延与熄灭" },
-  { id: "sense", label: "感知与 AI sense / ai", blurb: "视野、噪音、记忆、阵营、状态机" },
-  { id: "physics", label: "物理 physics", blurb: "刚体、冲量、抛掷、射线（jbox2d）" },
-  { id: "scene", label: "场景 scene", blurb: "场景列表、切换、场景代数与切换回调" },
-  { id: "spatial", label: "空间 spatial", blurb: "多层建筑：区域、楼层、垂直连接、可见性" },
-  { id: "collision", label: "碰撞 collision", blurb: "碰撞 / 触发事件、几何查询、射线、传感器" },
-  { id: "actions", label: "输入动作 actions", blurb: "动作映射、上下文栈、可配置改键" },
-  { id: "road", label: "路网 road", blurb: "道路节点与路段、最短时间路径" },
-  { id: "vehicle", label: "车辆 vehicle", blurb: "上下车、油门刹车转向、沿路网自动驾驶" },
-  { id: "combat", label: "战斗 combat", blurb: "武器参数、命中判定、格挡与弹药" },
-  { id: "debug", label: "调试 debug", blurb: "碰撞盒 / 路径 / 区域 / 阻挡图的调试绘制" },
-  { id: "light", label: "光照 light", blurb: "2D 光照层：总开关、环境光、压暗、光源挂载与动态重建" }
+  { id: "life", label: "生命周期 Lifecycle", blurb: "运行时按事件调用脚本里的同名函数", labelEn: API_GROUPS_EN.life.label, blurbEn: API_GROUPS_EN.life.blurb },
+  { id: "world", label: "世界 world", blurb: "地图尺寸、查找 / 生成 / 销毁、全局事件", labelEn: API_GROUPS_EN.world.label, blurbEn: API_GROUPS_EN.world.blurb },
+  { id: "entity", label: "实体 Entity", blurb: "对象属性、模块、子精灵、血量", labelEn: API_GROUPS_EN.entity.label, blurbEn: API_GROUPS_EN.entity.blurb },
+  { id: "prefab", label: "预制体 prefab / pool", blurb: "模板注册、批量生成、对象池", labelEn: API_GROUPS_EN.prefab.label, blurbEn: API_GROUPS_EN.prefab.blurb },
+  { id: "input", label: "输入 input", blurb: "按键、鼠标、方向轴", labelEn: API_GROUPS_EN.input.label, blurbEn: API_GROUPS_EN.input.blurb },
+  { id: "camera", label: "相机 camera", blurb: "跟随、缩放、抖动、坐标换算", labelEn: API_GROUPS_EN.camera.label, blurbEn: API_GROUPS_EN.camera.blurb },
+  { id: "time", label: "时间 time", blurb: "时间 / 帧、延时与重复任务", labelEn: API_GROUPS_EN.time.label, blurbEn: API_GROUPS_EN.time.blurb },
+  { id: "draw", label: "绘制 draw", blurb: "HUD、文字、形状、精灵（立即模式）", labelEn: API_GROUPS_EN.draw.label, blurbEn: API_GROUPS_EN.draw.blurb },
+  { id: "audio", label: "音频 audio", blurb: "音效与背景音乐", labelEn: API_GROUPS_EN.audio.label, blurbEn: API_GROUPS_EN.audio.blurb },
+  { id: "save", label: "存档 save", blurb: "本地 JSON 存档与槽位", labelEn: API_GROUPS_EN.save.label, blurbEn: API_GROUPS_EN.save.blurb },
+  { id: "map", label: "网格与瓦片 grid / tilemap", blurb: "像素 ⇄ 格子、阻挡查询、射线", labelEn: API_GROUPS_EN.map.label, blurbEn: API_GROUPS_EN.map.blurb },
+  { id: "nav", label: "寻路 nav", blurb: "A* 寻路、视线判断、沿路径移动", labelEn: API_GROUPS_EN.nav.label, blurbEn: API_GROUPS_EN.nav.blurb },
+  { id: "interact", label: "交互 interact", blurb: "最近交互物、按键提示", labelEn: API_GROUPS_EN.interact.label, blurbEn: API_GROUPS_EN.interact.blurb },
+  { id: "spawner", label: "生成器 spawner", blurb: "定时刷怪 / 掉落", labelEn: API_GROUPS_EN.spawner.label, blurbEn: API_GROUPS_EN.spawner.blurb },
+  { id: "util", label: "辅助函数", blurb: "随机、夹取、插值、日志、跨脚本调用", labelEn: API_GROUPS_EN.util.label, blurbEn: API_GROUPS_EN.util.blurb },
+  { id: "material", label: "材质 material", blurb: "易燃 / 燃烧时长 / 导电 / 湿：涌现的第一性", labelEn: API_GROUPS_EN.material.label, blurbEn: API_GROUPS_EN.material.blurb },
+  { id: "field", label: "格子场 field", blurb: "火 / 水 / 烟 / 自定义通道的蔓延与熄灭", labelEn: API_GROUPS_EN.field.label, blurbEn: API_GROUPS_EN.field.blurb },
+  { id: "sense", label: "感知与 AI sense / ai", blurb: "视野、噪音、记忆、阵营、状态机", labelEn: API_GROUPS_EN.sense.label, blurbEn: API_GROUPS_EN.sense.blurb },
+  { id: "physics", label: "物理 physics", blurb: "刚体、冲量、抛掷、射线（jbox2d）", labelEn: API_GROUPS_EN.physics.label, blurbEn: API_GROUPS_EN.physics.blurb },
+  { id: "scene", label: "场景 scene", blurb: "场景列表、切换、场景代数与切换回调", labelEn: API_GROUPS_EN.scene.label, blurbEn: API_GROUPS_EN.scene.blurb },
+  { id: "spatial", label: "空间 spatial", blurb: "多层建筑：区域、楼层、垂直连接、可见性", labelEn: API_GROUPS_EN.spatial.label, blurbEn: API_GROUPS_EN.spatial.blurb },
+  { id: "collision", label: "碰撞 collision", blurb: "碰撞 / 触发事件、几何查询、射线、传感器", labelEn: API_GROUPS_EN.collision.label, blurbEn: API_GROUPS_EN.collision.blurb },
+  { id: "actions", label: "输入动作 actions", blurb: "动作映射、上下文栈、可配置改键", labelEn: API_GROUPS_EN.actions.label, blurbEn: API_GROUPS_EN.actions.blurb },
+  { id: "road", label: "路网 road", blurb: "道路节点与路段、最短时间路径", labelEn: API_GROUPS_EN.road.label, blurbEn: API_GROUPS_EN.road.blurb },
+  { id: "vehicle", label: "车辆 vehicle", blurb: "上下车、油门刹车转向、沿路网自动驾驶", labelEn: API_GROUPS_EN.vehicle.label, blurbEn: API_GROUPS_EN.vehicle.blurb },
+  { id: "combat", label: "战斗 combat", blurb: "武器参数、命中判定、格挡与弹药", labelEn: API_GROUPS_EN.combat.label, blurbEn: API_GROUPS_EN.combat.blurb },
+  { id: "debug", label: "调试 debug", blurb: "碰撞盒 / 路径 / 区域 / 阻挡图的调试绘制", labelEn: API_GROUPS_EN.debug.label, blurbEn: API_GROUPS_EN.debug.blurb },
+  { id: "light", label: "光照 light", blurb: "2D 光照层：总开关、环境光、压暗、光源挂载与动态重建", labelEn: API_GROUPS_EN.light.label, blurbEn: API_GROUPS_EN.light.blurb }
 ];
+
+export function apiGroupLabel(group: ApiGroup): string {
+  return isEnglish() ? group.labelEn : group.label;
+}
+
+export function apiGroupBlurb(group: ApiGroup): string {
+  return isEnglish() ? group.blurbEn : group.blurb;
+}
+
+export function apiDocDesc(doc: ApiDoc): string {
+  return isEnglish() ? API_DESC_EN[doc.name] ?? doc.desc : doc.desc;
+}
 
 function d(name: string, signature: string, desc: string, group: ApiGroupId, phase2 = false): ApiDoc {
   return phase2 ? { name, signature, desc, group, phase2 } : { name, signature, desc, group };
@@ -531,9 +548,11 @@ export function apiDocsByGroup(): { group: ApiGroup; items: ApiDoc[] }[] {
 export function searchApiDocs(query: string): ApiDoc[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return API_DOCS;
-  const groupLabel = new Map(API_GROUPS.map((g) => [g.id, `${g.label} ${g.blurb}`.toLowerCase()]));
+  const groupLabel = new Map(
+    API_GROUPS.map((g) => [g.id, `${g.label} ${g.blurb} ${g.labelEn} ${g.blurbEn}`.toLowerCase()])
+  );
   return API_DOCS.filter((x) => {
-    const hay = `${x.name} ${x.signature} ${x.desc} ${groupLabel.get(x.group) ?? ""}`.toLowerCase();
+    const hay = `${x.name} ${x.signature} ${x.desc} ${API_DESC_EN[x.name] ?? ""} ${groupLabel.get(x.group) ?? ""}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }

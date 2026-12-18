@@ -11,6 +11,7 @@
  */
 
 import type { ModuleDef, ModuleCategory, ModuleCategoryId } from "../core/model.ts";
+import { moduleSearchText } from "../ui/terms.ts";
 
 export const MODULE_CATEGORIES: ModuleCategory[] = [
   { id: "move", label: "移动 Movement", blurb: "位移、寻路、巡逻、推挤", color: "var(--cat-move)" },
@@ -864,8 +865,7 @@ export function searchModules(q: string): ModuleDef[] {
   return MODULES.filter((m) => {
     if (m.title.toLowerCase().includes(k)) return true;
     if (m.code.toLowerCase().includes(k)) return true;
-    if (m.blurb.toLowerCase().includes(k)) return true;
-    if (m.detail.toLowerCase().includes(k)) return true;
+    if (moduleSearchText(m).toLowerCase().includes(k)) return true;
     if (categoryOf(m.category).label.toLowerCase().includes(k)) return true;
     return m.params.some((p) => p.label.toLowerCase().includes(k) || p.key.toLowerCase().includes(k));
   });

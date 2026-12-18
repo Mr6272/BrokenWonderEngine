@@ -15,6 +15,8 @@
  *     本地 mock 流（面板必须始终可用，只是回答来自模板而不是模型）。
  */
 
+import { text as localizeText } from "./i18n.ts";
+
 /** 桌面主进程通过 preload 暴露的对象（结构见 docs/desktop-migration.md §3） */
 export interface HostApiResult {
   ok: boolean;
@@ -494,7 +496,10 @@ function serializeBody(body: unknown): string | undefined {
   if (typeof body === "string") return body;
   if (body instanceof URLSearchParams) return body.toString();
   throw new Error(
-    "桌面模式下 /api 只能传字符串 body。若这里是从 FormData 调进来的，说明该接口需要改成 JSON body（见 docs/desktop-migration.md §3）。"
+    localizeText(
+      "桌面模式下 /api 只能传字符串 body。若这里是从 FormData 调进来的，说明该接口需要改成 JSON body（见 docs/desktop-migration.md §3）。",
+      "In desktop mode, /api only accepts a string body. If this call uses FormData, the endpoint must be changed to send a JSON body (see docs/desktop-migration.md §3)."
+    )
   );
 }
 
@@ -566,24 +571,60 @@ function mockAnswer(req: AiChatRequest): string {
   const ctx = req.context ?? {};
   const lines: string[] = [];
   if (ctx.diagnostics && ctx.diagnostics.errors > 0) {
-    lines.push(`检测到 ${ctx.diagnostics.errors} 条脚本错误。第一条：`);
-    lines.push(`  ${ctx.diagnostics.firstError ?? "（没有可读的错误文本，去「问题」面板看原文）"}`);
+    lines.push(localizeText(
+      `检测到 ${ctx.diagnostics.errors} 条脚本错误。第一条：`,
+      `Detected ${ctx.diagnostics.errors} script error(s). First error:`
+    ));
+    lines.push(`  ${ctx.diagnostics.firstError ?? localizeText(
+      "（没有可读的错误文本，去「问题」面板看原文）",
+      "(No readable error text. Open the Problems panel to view the original message.)"
+    )}`);
     lines.push("");
-    lines.push("建议顺序：先修语法/字段名这类立刻能改的，再看运行时 null 与类型不匹配。");
+    lines.push(localizeText(
+      "建议顺序：先修语法/字段名这类立刻能改的，再看运行时 null 与类型不匹配。",
+      "Suggested order: fix syntax and field names first, then investigate runtime nulls and type mismatches."
+    ));
   } else if (req.intent === "edit-script") {
-    lines.push("当前没有脚本错误可以拿来对照。要改脚本，请先把光标所在函数贴进输入框，");
-    lines.push("并说明期望行为（「移动更快」「撞墙停住」），我会给你一段可直接替换的代码。");
+    lines.push(localizeText(
+      "当前没有脚本错误可以拿来对照。要改脚本，请先把光标所在函数贴进输入框，",
+      "There are no script errors to inspect right now. To edit a script, paste the function at your cursor into the input,"
+    ));
+    lines.push(localizeText(
+      "并说明期望行为（「移动更快」「撞墙停住」），我会给你一段可直接替换的代码。",
+      "then describe the expected behavior (for example, \"move faster\" or \"stop at walls\") so I can return drop-in replacement code."
+    ));
   } else if (req.intent === "scene-review") {
-    lines.push("已收到工程摘要（脱敏后的对象数量与脚本清单，不含素材二进制）。");
-    lines.push("审场景时我会优先看三件事：碰撞体是否覆盖可达区域、图层排序是否被 y 覆盖、");
-    lines.push("脚本里是否存在每帧 new 对象或全量遍历。");
+    lines.push(localizeText(
+      "已收到工程摘要（脱敏后的对象数量与脚本清单，不含素材二进制）。",
+      "Received the project digest, including sanitized object counts and the script list without binary assets."
+    ));
+    lines.push(localizeText(
+      "审场景时我会优先看三件事：碰撞体是否覆盖可达区域、图层排序是否被 y 覆盖、",
+      "In a scene review I check three things first: whether colliders cover reachable areas, whether layer order is overridden by y-sorting,"
+    ));
+    lines.push(localizeText(
+      "脚本里是否存在每帧 new 对象或全量遍历。",
+      "and whether scripts allocate objects every frame or scan every entity."
+    ));
   } else {
-    lines.push("我现在处于**本地演示模式**（没有检测到桌面端 AI 宿主或 API Key），回答来自内置模板。");
-    lines.push("接上桌面客户端并在「设置 → AI」里填 DeepSeek API Key 后，这里会变成真流式对话，");
-    lines.push("并且会在下方用量条里实时显示缓存命中率与本次消耗的 token。");
+    lines.push(localizeText(
+      "我现在处于**本地演示模式**（没有检测到桌面端 AI 宿主或 API Key），回答来自内置模板。",
+      "I am running in **local demo mode** because no desktop AI host or API key was detected. This answer comes from a built-in template."
+    ));
+    lines.push(localizeText(
+      "接上桌面客户端并在「设置 → AI」里填 DeepSeek API Key 后，这里会变成真流式对话，",
+      "Connect the desktop app and add a DeepSeek API key in Settings → AI to enable real streaming chat,"
+    ));
+    lines.push(localizeText(
+      "并且会在下方用量条里实时显示缓存命中率与本次消耗的 token。",
+      "with live cache-hit rate and token usage shown in the usage bar below."
+    ));
   }
   lines.push("");
-  lines.push(`工程摘要：${(ctx.sceneDigest ?? "未提供").split("\n")[0]}`);
+  lines.push(localizeText(
+    `工程摘要：${(ctx.sceneDigest ?? "未提供").split("\n")[0]}`,
+    `Project summary: ${(ctx.sceneDigest ?? "Not provided").split("\n")[0]}`
+  ));
   return lines.join("\n");
 }
 
@@ -596,11 +637,17 @@ function mockStream(cb: (ev: AiEvent) => void, req: AiChatRequest): () => void {
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
     outputTokens: 0,
-    reason: "mock：本地模板，不产生任何计费"
+    reason: localizeText("mock：本地模板，不产生任何计费", "mock: local template, no billing")
   };
   let i = 0;
   let cancelled = false;
-  cb({ type: "route", requestId: req.requestId, model, reason: "本地演示模式（无宿主/无 key）", localOnly: true });
+  cb({
+    type: "route",
+    requestId: req.requestId,
+    model,
+    reason: localizeText("本地演示模式（无宿主/无 key）", "Local demo mode (no host or API key)"),
+    localOnly: true
+  });
   const timer = window.setInterval(() => {
     if (cancelled) return;
     const next = text.slice(i, i + 18);
@@ -643,8 +690,14 @@ export async function aiStatus(): Promise<AiStatus> {
     ready: false,
     mode: "mock",
     message: h
-      ? "桌面端已连接，但主进程没有提供 AI 能力（检查 desktop/lib/ai 是否加载成功）。"
-      : "网页版没有 AI 宿主。用桌面客户端（BWE Studio.exe）才能连真模型；这里先按本地演示模式工作。",
+      ? localizeText(
+        "桌面端已连接，但主进程没有提供 AI 能力（检查 desktop/lib/ai 是否加载成功）。",
+        "The desktop app is connected, but the main process did not expose AI support. Check whether desktop/lib/ai loaded successfully."
+      )
+      : localizeText(
+        "网页版没有 AI 宿主。用桌面客户端（BWE Studio.exe）才能连真模型；这里先按本地演示模式工作。",
+        "The web version has no AI host. Use the desktop app (BWE Studio.exe) to connect a real model; local demo mode is active for now."
+      ),
     models: MOCK_MODELS
   };
 }
@@ -728,7 +781,7 @@ function mockModels(): AiModelsState {
     models: [
       {
         id: "mock-flash",
-        label: "本地演示 flash",
+        label: localizeText("本地演示 flash", "Local Demo Flash"),
         provider: "mock",
         baseUrl: "",
         model: "mock-flash",
@@ -738,7 +791,7 @@ function mockModels(): AiModelsState {
       },
       {
         id: "mock-pro",
-        label: "本地演示 pro",
+        label: localizeText("本地演示 pro", "Local Demo Pro"),
         provider: "mock",
         baseUrl: "",
         model: "mock-pro",
@@ -857,14 +910,24 @@ export async function aiImportTrae(): Promise<{ ok: boolean; providers: AiModelE
       const r = await h.aiImportTrae();
       if (r && Array.isArray(r.providers)) return r;
     } catch (e) {
-      return { ok: false, providers: [], warnings: [`读取 Trae 配置失败：${(e as Error)?.message || e}`] };
+      return {
+        ok: false,
+        providers: [],
+        warnings: [localizeText(
+          `读取 Trae 配置失败：${(e as Error)?.message || e}`,
+          `Failed to read the Trae configuration: ${(e as Error)?.message || e}`
+        )]
+      };
     }
   }
   return {
     ok: false,
     providers: [],
     warnings: [
-      "网页版读不到本机 Trae 配置。用桌面客户端（BWE Studio.exe）才能导入；导入后仍需手动填写 API Key。"
+      localizeText(
+        "网页版读不到本机 Trae 配置。用桌面客户端（BWE Studio.exe）才能导入；导入后仍需手动填写 API Key。",
+        "The web version cannot read the local Trae configuration. Use the desktop app (BWE Studio.exe) to import it; you will still need to enter API keys manually."
+      )
     ]
   };
 }
@@ -885,7 +948,10 @@ export async function probeModel(id: string): Promise<AiProbeResult> {
     return {
       ok: null,
       reason: "unsupported",
-      detail: "当前宿主没有探测通道：网页版没有本地网络权限，用桌面客户端才能测真实连通性"
+      detail: localizeText(
+        "当前宿主没有探测通道：网页版没有本地网络权限，用桌面客户端才能测真实连通性",
+        "This host has no connectivity probe. The web version cannot access local network APIs; use the desktop app to test a real connection."
+      )
     };
   }
   try {
@@ -919,7 +985,10 @@ export async function probeModel(id: string): Promise<AiProbeResult> {
       id,
       status: 0,
       reason: "error",
-      detail: `探测时出错：${(e as Error)?.message || e}`
+      detail: localizeText(
+        `探测时出错：${(e as Error)?.message || e}`,
+        `Probe failed: ${(e as Error)?.message || e}`
+      )
     };
   }
 }
@@ -956,7 +1025,7 @@ function normalizeSessions(raw: unknown): AiSessionsState {
     sessions: Array.isArray(r.sessions)
       ? r.sessions.map((s) => ({
           id: String(s?.id ?? ""),
-          title: String(s?.title ?? "") || "未命名会话",
+          title: String(s?.title ?? "") || localizeText("未命名会话", "Untitled Session"),
           createdAt: Number(s?.createdAt ?? 0),
           updatedAt: Number(s?.updatedAt ?? 0),
           messageCount: Number(s?.messageCount ?? 0)
@@ -1064,7 +1133,14 @@ export async function knowledgeRootPath(): Promise<string> {
 export async function knowledgeList(): Promise<KnowledgeListResult> {
   const h = host();
   if (!h?.knowledgeList) {
-    return { ok: false, projects: [], error: "网页版没有本地存储，知识库只在桌面版可用" };
+    return {
+      ok: false,
+      projects: [],
+      error: localizeText(
+        "网页版没有本地存储，知识库只在桌面版可用",
+        "The web version has no local storage. The knowledge base is available only in the desktop app."
+      )
+    };
   }
   try {
     const r = await h.knowledgeList();
@@ -1084,7 +1160,15 @@ export async function knowledgeProject(key: string, limit = 80): Promise<Knowled
   const h = host();
   const safeKey = String(key ?? "");
   if (!h?.knowledgeProject) {
-    return { ok: false, key: safeKey, rounds: [], error: "网页版没有本地存储，知识库只在桌面版可用" };
+    return {
+      ok: false,
+      key: safeKey,
+      rounds: [],
+      error: localizeText(
+        "网页版没有本地存储，知识库只在桌面版可用",
+        "The web version has no local storage. The knowledge base is available only in the desktop app."
+      )
+    };
   }
   try {
     const r = await h.knowledgeProject(safeKey, limit);

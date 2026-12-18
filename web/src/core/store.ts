@@ -10,6 +10,7 @@
  */
 
 import type { Project, SceneModel, SceneObject, AssetEntry } from "./model.ts";
+import { text } from "./i18n.ts";
 
 export type Tool = "select" | "brush" | "erase" | "zone" | "pan";
 
@@ -18,15 +19,16 @@ export interface ToolMeta {
   cn: string;
   en: string;
   hint: string;
+  hintEn: string;
   key: string;
 }
 
 export const TOOLS: ToolMeta[] = [
-  { id: "select", cn: "选择", en: "Select", hint: "点选 / 拖动对象，框选多个", key: "V" },
-  { id: "brush", cn: "画笔", en: "Tile Paint", hint: "连续放置地块，按住拖动画一条", key: "B" },
-  { id: "erase", cn: "橡皮", en: "Erase", hint: "点掉对象", key: "E" },
-  { id: "zone", cn: "触发区", en: "Trigger Area", hint: "拖出一块触发范围", key: "Z" },
-  { id: "pan", cn: "抓手", en: "Pan", hint: "拖动视图；也可按住空格或鼠标右键临时切换", key: "H" }
+  { id: "select", cn: "选择", en: "Select", hint: "点选 / 拖动对象，框选多个", hintEn: "Click or drag objects; drag on empty space to box-select", key: "V" },
+  { id: "brush", cn: "画笔", en: "Tile Paint", hint: "连续放置地块，按住拖动画一条", hintEn: "Paint tiles continuously by dragging", key: "B" },
+  { id: "erase", cn: "橡皮", en: "Erase", hint: "点掉对象", hintEn: "Click an object to remove it", key: "E" },
+  { id: "zone", cn: "触发区", en: "Trigger Area", hint: "拖出一块触发范围", hintEn: "Drag to create a trigger area", key: "Z" },
+  { id: "pan", cn: "抓手", en: "Pan", hint: "拖动视图；也可按住空格或鼠标右键临时切换", hintEn: "Drag to pan; Space or right-drag temporarily switches to Pan", key: "H" }
 ];
 
 type Listener = () => void;
@@ -137,7 +139,7 @@ export class Store {
 
   /** 当前工程的机器可读身份（知识库分片 + AI 请求 context 用）。 */
   projectIdentity(): { name: string; file?: string } {
-    const name = String(this.project?.name ?? "").trim() || "未命名工程";
+    const name = String(this.project?.name ?? "").trim() || text("未命名工程", "Untitled Project");
     const file = String(this.projectPath || "").trim();
     return file ? { name, file } : { name };
   }
@@ -182,7 +184,7 @@ export class Store {
 
   /** 标题栏文案：未保存时前端加 ●，用户一眼知道有没有存过 */
   title(): string {
-    const n = this.project?.name || "未命名工程";
+    const n = this.project?.name || text("未命名工程", "Untitled Project");
     return (this.dirty ? "● " : "") + n;
   }
 

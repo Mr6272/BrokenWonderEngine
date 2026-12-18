@@ -18,6 +18,7 @@
 import type { SceneObject } from "../core/model.ts";
 import { isUiScene, objectFromPrefab, scenePixelSize } from "../core/model.ts";
 import { store } from "../core/store.ts";
+import { text } from "../core/i18n.ts";
 import { canvasPalette, invalidateCanvasPalette } from "../ui/palette.ts";
 import { contextMenu, type MenuItem } from "../ui/toast.ts";
 import { clamp } from "../core/dom.ts";
@@ -123,7 +124,7 @@ export class CanvasView {
     this.root.appendChild(this.canvas);
 
     const g = this.canvas.getContext("2d");
-    if (!g) throw new Error("浏览器不支持 Canvas 2D，无法运行编辑器");
+    if (!g) throw new Error(text("浏览器不支持 Canvas 2D，无法运行编辑器", "This browser does not support Canvas 2D; the editor cannot run"));
     this.ctx2d = g;
 
     this.hudL = document.createElement("div");
@@ -404,7 +405,11 @@ export class CanvasView {
     const project = store.project;
     if (!scene || !project) {
       this.hudL.textContent = "";
-      this.drawCenterText(g, "没有打开的场景", "用「文件 → 新建工程」开始，或打开一个 .bwproj");
+      this.drawCenterText(
+        g,
+        text("没有打开的场景", "No scene is open"),
+        text("用「文件 → 新建工程」开始，或打开一个 .bwproj", "Use File → New Project, or open a .bwproj file")
+      );
       return;
     }
 
@@ -522,7 +527,10 @@ export class CanvasView {
       g.setLineDash([]);
       g.fillStyle = "#2ecc8f";
       g.font = '11px "Microsoft YaHei UI", sans-serif';
-      const t = `触发区 ${Math.round(this.zoneRect.w / this.tileSize())} × ${Math.round(this.zoneRect.h / this.tileSize())} 格`;
+      const t = text(
+        `触发区 ${Math.round(this.zoneRect.w / this.tileSize())} × ${Math.round(this.zoneRect.h / this.tileSize())} 格`,
+        `Trigger Area ${Math.round(this.zoneRect.w / this.tileSize())} × ${Math.round(this.zoneRect.h / this.tileSize())} tiles`
+      );
       g.fillText(t, a.x, a.y - 5);
       g.restore();
     }
@@ -533,8 +541,11 @@ export class CanvasView {
     if (scene.objects.length === 0 && this.cb.emptyHint?.() !== false) {
       this.drawCenterText(
         g,
-        "这张地图还是空的",
-        "从左边「素材」把图拖进来，或选择「画笔」工具连续铺地块"
+        text("这张地图还是空的", "This map is still empty"),
+        text(
+          "从左边「素材」把图拖进来，或选择「画笔」工具连续铺地块",
+          "Drag images in from Assets, or use the Tile Paint tool to lay down tiles"
+        )
       );
     }
 
@@ -620,10 +631,16 @@ export class CanvasView {
     const w = this.hoverWorld;
     // UI 场景里「第几格」没有意义（没有瓦片），只报设计像素坐标。
     if (this.isUi()) {
-      return `px ${Math.round(w.x)}, ${Math.round(w.y)}（设计分辨率）`;
+      return text(
+        `px ${Math.round(w.x)}, ${Math.round(w.y)}（设计分辨率）`,
+        `px ${Math.round(w.x)}, ${Math.round(w.y)} (design resolution)`
+      );
     }
     const t = this.tileSize();
-    return `格 ${Math.round(w.x / t)}, ${Math.round(w.y / t)}　|　px ${Math.round(w.x)}, ${Math.round(w.y)}`;
+    return text(
+      `格 ${Math.round(w.x / t)}, ${Math.round(w.y / t)}　|　px ${Math.round(w.x)}, ${Math.round(w.y)}`,
+      `tile ${Math.round(w.x / t)}, ${Math.round(w.y / t)} | px ${Math.round(w.x)}, ${Math.round(w.y)}`
+    );
   }
 
   private drawCenterText(g: CanvasRenderingContext2D, title: string, sub: string): void {
@@ -685,7 +702,10 @@ export class CanvasView {
       }
       store.select(hit);
       this.focusSelection();
-      this.flashHud(`已聚焦「${hit.name || hit.kind}」　按 F 也可聚焦选中对象`);
+      this.flashHud(text(
+        `已聚焦「${hit.name || hit.kind}」　按 F 也可聚焦选中对象`,
+        `Centered "${hit.name || hit.kind}" · Press F to center the selected object`
+      ));
     });
   }
 
@@ -772,7 +792,10 @@ export class CanvasView {
       this.pressedObject = hit;
       if (hit.locked) {
         // Alt 点中锁定对象时给明确提示，否则用户会以为"点不动是坏了"
-        this.flashHud(`「${hit.name || hit.kind}」是锁定的　右侧属性面板可取消锁定`);
+        this.flashHud(text(
+          `「${hit.name || hit.kind}」是锁定的　右侧属性面板可取消锁定`,
+          `"${hit.name || hit.kind}" is locked · Unlock it in the Inspector`
+        ));
       }
       this.mode = "move";
       this.pressPositions.clear();
@@ -807,7 +830,10 @@ export class CanvasView {
       if (next) {
         store.select(next);
         if (stack.length > 1) {
-          this.flashHud(`「${next.name || next.kind}」　同位置 ${stack.length} 个，再点换下一个`);
+          this.flashHud(text(
+            `「${next.name || next.kind}」　同位置 ${stack.length} 个，再点换下一个`,
+            `"${next.name || next.kind}" · ${stack.length} objects overlap here; click again to cycle`
+          ));
         }
       }
     }
@@ -968,15 +994,15 @@ export class CanvasView {
 
             if (!aligned) {
               aligned =
-                alignV(rLeft, `对齐「${r.name}」左边`) ||
-                alignV(rRight, `对齐「${r.name}」右边`) ||
-                alignV(r.x, `对齐「${r.name}」中心`);
+                alignV(rLeft, text(`对齐「${r.name}」左边`, `Align to left edge of "${r.name}"`)) ||
+                alignV(rRight, text(`对齐「${r.name}」右边`, `Align to right edge of "${r.name}"`)) ||
+                alignV(r.x, text(`对齐「${r.name}」中心`, `Align to center of "${r.name}"`));
             }
             if (!aligned) {
               aligned =
-                alignH(rTop, `对齐「${r.name}」上边`) ||
-                alignH(rBottom, `对齐「${r.name}」下边`) ||
-                alignH(r.y, `对齐「${r.name}」中心`);
+                alignH(rTop, text(`对齐「${r.name}」上边`, `Align to top edge of "${r.name}"`)) ||
+                alignH(rBottom, text(`对齐「${r.name}」下边`, `Align to bottom edge of "${r.name}"`)) ||
+                alignH(r.y, text(`对齐「${r.name}」中心`, `Align to center of "${r.name}"`));
             }
             if (aligned) break;
           }
@@ -1069,7 +1095,7 @@ export class CanvasView {
         // 拖动期间用 silent 落子，松手时统一记一条撤销，避免整条笔画刷出几十条历史。
         if (this.brushPainted) {
           store.markDirty();
-          this.cb.onCommit?.(wasMode === "brush" ? "铺设地块" : "擦除地块");
+          this.cb.onCommit?.(wasMode === "brush" ? text("铺设地块", "Paint Tiles") : text("擦除地块", "Erase Tiles"));
         }
         this.brushPainted = false;
         this.brushLastCell = null;
@@ -1096,7 +1122,7 @@ export class CanvasView {
               }
             }
             store.markDirty();
-            this.cb.onCommit?.("移动对象");
+            this.cb.onCommit?.(text("移动对象", "Move Object"));
           }
         }
         this.overrides.clear();
@@ -1110,8 +1136,14 @@ export class CanvasView {
           if (outside) {
             this.flashHud(
               this.isUi()
-                ? "有 UI 对象超出了设计分辨率，运行时会画在画面外（看不见）"
-                : "有对象拖出了地图范围，运行时不显示它"
+                ? text(
+                    "有 UI 对象超出了设计分辨率，运行时会画在画面外（看不见）",
+                    "A UI object extends beyond the design resolution and will be off-screen at runtime"
+                  )
+                : text(
+                    "有对象拖出了地图范围，运行时不显示它",
+                    "An object was dragged outside the map and will not be visible at runtime"
+                  )
             );
           }
         }
@@ -1134,7 +1166,7 @@ export class CanvasView {
           const t = this.tileSize();
           const obj: SceneObject = {
             id: cryptoId(),
-            name: "触发区",
+            name: text("触发区", "Trigger Area"),
             kind: "ZONE",
             x: this.zoneRect.x + this.zoneRect.w / 2,
             y: this.zoneRect.y + this.zoneRect.h / 2,
@@ -1152,21 +1184,21 @@ export class CanvasView {
             animFps: 8,
             modules: [],
             props: {},
-            tags: ["触发区"],
+            tags: [text("触发区", "Trigger Area")],
             parentId: null
           };
           store.scene.objects.push(obj);
           store.select(obj);
           store.setTool("select");
           store.markDirty();
-          this.cb.onCommit?.("创建触发区");
+          this.cb.onCommit?.(text("创建触发区", "Create Trigger Area"));
           void t;
         }
         this.zoneRect = null;
         break;
       }
       case "scale": {
-        if (this.moved) this.cb.onCommit?.("调整尺寸");
+        if (this.moved) this.cb.onCommit?.(text("调整尺寸", "Resize"));
         this.scaleHandle = -1;
         break;
       }
@@ -1204,46 +1236,46 @@ export class CanvasView {
     // 根本看不到「放一个角色」这种选项，也就不会把角色摆进界面上。
     if (this.isUi()) {
       return [
-        { label: "放一段文字 Text", onClick: () => this.createUiAt("TEXT", world) },
-        { label: "放一张图 Image", onClick: () => this.createUiAt("IMAGE", world) },
-        { label: "放一个面板 Panel", onClick: () => this.createUiAt("PANEL", world) },
+        { label: text("放一段文字 Text", "Add Text"), onClick: () => this.createUiAt("TEXT", world) },
+        { label: text("放一张图 Image", "Add Image"), onClick: () => this.createUiAt("IMAGE", world) },
+        { label: text("放一个面板 Panel", "Add Panel"), onClick: () => this.createUiAt("PANEL", world) },
         { divider: true },
-        { label: "放一个按钮 Button", onClick: () => this.createUiAt("BUTTON", world) },
+        { label: text("放一个按钮 Button", "Add Button"), onClick: () => this.createUiAt("BUTTON", world) },
         ...(lockedCount
           ? [{
-              label: `解锁全部对象（${lockedCount}）`,
+              label: text(`解锁全部对象（${lockedCount}）`, `Unlock All Objects (${lockedCount})`),
               onClick: () => {
                 const scene = store.scene;
                 if (!scene) return;
                 for (const o of scene.objects) o.locked = false;
                 store.markDirty();
-                this.cb.onCommit?.("解锁全部对象");
+                this.cb.onCommit?.(text("解锁全部对象", "Unlock All Objects"));
                 window.dispatchEvent(new CustomEvent("bwe:refresh"));
                 this.requestPaint();
               }
             }]
           : []),
-        { label: "缩放到整张设计稿", key: "F", onClick: () => this.zoomToFit() }
+        { label: text("缩放到整张设计稿", "Zoom to Fit Design"), key: "F", onClick: () => this.zoomToFit() }
       ];
     }
 
     return [
       {
-        label: "在这里放一个物件",
+        label: text("在这里放一个物件", "Place Prop Here"),
         onClick: () => this.createAt("PROP", world)
       },
       {
-        label: "在这里放一个角色",
+        label: text("在这里放一个角色", "Place Actor Here"),
         onClick: () => this.createAt("ACTOR", world)
       },
       {
-        label: "在这里放出生点",
+        label: text("在这里放出生点", "Place Spawn Point Here"),
         onClick: () => this.createAt("SPAWN", world)
       },
       {
         // 光源不要求先开「2D 光照」总开关：用户右键放灯，多半正想开始做夜景。
         // 真正没开时由面板/烘焙给出明确提示（这里只放对象，不改工程级设置）。
-        label: "在这里放一个光源",
+        label: text("在这里放一个光源", "Place Light Here"),
         onClick: () => this.createLightAt(world)
       },
       { divider: true },
@@ -1251,19 +1283,19 @@ export class CanvasView {
       // 更精细的方式：按住 Alt 在画布上点锁定对象，然后在右栏取消锁定。
       ...(lockedCount
         ? [{
-            label: `解锁全部对象（${lockedCount}）`,
+            label: text(`解锁全部对象（${lockedCount}）`, `Unlock All Objects (${lockedCount})`),
             onClick: () => {
               const scene = store.scene;
               if (!scene) return;
               for (const o of scene.objects) o.locked = false;
               store.markDirty();
-              this.cb.onCommit?.("解锁全部对象");
+              this.cb.onCommit?.(text("解锁全部对象", "Unlock All Objects"));
               window.dispatchEvent(new CustomEvent("bwe:refresh"));
               this.requestPaint();
             }
           }]
         : []),
-      { label: "缩放到整张地图", key: "F", onClick: () => this.zoomToFit() }
+      { label: text("缩放到整张地图", "Zoom to Fit Map"), key: "F", onClick: () => this.zoomToFit() }
     ];
   }
 
@@ -1311,23 +1343,23 @@ export class CanvasView {
     };
 
     if (kind === "TEXT") {
-      base.name = "文字";
+      base.name = text("文字", "Text");
       base.tags = ["label", "ui"];
-      base.props = { text: "文字", textSize: "24", textColor: "#e6edf7", textAlign: "left" };
+      base.props = { text: text("文字", "Text"), textSize: "24", textColor: "#e6edf7", textAlign: "left" };
     } else if (kind === "IMAGE") {
-      base.name = "图片";
+      base.name = text("图片", "Image");
       base.tags = ["ui"];
       // 没有素材时给一块 128×128 的占位框，避免落下去是个「一格大小」的小方块
       base.halfW = 64;
       base.halfH = 64;
     } else if (kind === "PANEL") {
-      base.name = "面板";
+      base.name = text("面板", "Panel");
       base.tags = ["ui"];
       base.halfW = 200;
       base.halfH = 120;
       base.props = { color: "#1b2030" };
     } else {
-      base.name = "按钮";
+      base.name = text("按钮", "Button");
       base.tags = ["ui"];
       base.halfW = 90;
       base.halfH = 26;
@@ -1336,21 +1368,21 @@ export class CanvasView {
       const label: SceneObject = {
         ...base,
         id: cryptoId(),
-        name: "按钮文字",
+        name: text("按钮文字", "Button Label"),
         x: base.x,
         y: base.y,
         z: base.z + 1,
         halfW: 0,
         halfH: 0,
         tags: ["label", "ui"],
-        props: { text: "按钮", textSize: "20", textColor: "#ffffff", textAlign: "center" },
+        props: { text: text("按钮", "Button"), textSize: "20", textColor: "#ffffff", textAlign: "center" },
         parentId: base.id
       };
       scene.objects.push(base);
       scene.objects.push(label);
       store.select(label);
       store.markDirty();
-      this.cb.onCommit?.("创建 UI 按钮");
+      this.cb.onCommit?.(text("创建 UI 按钮", "Create UI Button"));
       this.requestPaint();
       window.dispatchEvent(new CustomEvent("bwe:refresh"));
       return;
@@ -1359,7 +1391,7 @@ export class CanvasView {
     scene.objects.push(base);
     store.select(base);
     store.markDirty();
-    this.cb.onCommit?.(`创建 UI ${base.name}`);
+    this.cb.onCommit?.(text(`创建 UI ${base.name}`, `Create UI ${base.name}`));
     this.requestPaint();
   }
 
@@ -1381,7 +1413,7 @@ export class CanvasView {
     if (!scene) return;
     const layer = scene.layers[Math.max(0, scene.layers.length - 1)];
     let i = 1;
-    const base = "光源";
+    const base = text("光源", "Light");
     while (scene.objects.some((o) => o.name === `${base} ${i}`)) i++;
     const obj: SceneObject = {
       id: cryptoId(),
@@ -1415,7 +1447,7 @@ export class CanvasView {
     scene.objects.push(obj);
     store.select(obj);
     store.markDirty();
-    this.cb.onCommit?.("创建光源");
+    this.cb.onCommit?.(text("创建光源", "Create Light"));
     this.requestPaint();
   }
 
@@ -1457,7 +1489,7 @@ export class CanvasView {
     store.scene.objects.push(obj);
     store.select(obj);
     store.markDirty();
-    this.cb.onCommit?.("创建对象");
+    this.cb.onCommit?.(text("创建对象", "Create Object"));
     this.requestPaint();
   }
 
@@ -1465,7 +1497,10 @@ export class CanvasView {
     if (!store.scene) return;
     const asset = store.findAsset(store.paintAssetId);
     if (!asset) {
-      this.flashHud("先在左栏「素材」里选一个精灵，再用地块画笔");
+      this.flashHud(text(
+        "先在左栏「素材」里选一个精灵，再用地块画笔",
+        "Select a sprite in Assets before using the Tile Paint tool"
+      ));
       return;
     }
     const t = this.tileSize();
@@ -1503,7 +1538,7 @@ export class CanvasView {
       parentId: null
     });
     store.markDirty();
-    if (!silent) this.cb.onCommit?.("铺设地块");
+    if (!silent) this.cb.onCommit?.(text("铺设地块", "Paint Tiles"));
     if (!keepTool) this.requestPaint();
   }
 
@@ -1579,7 +1614,7 @@ export class CanvasView {
             }
           }
         }
-        this.flashHud("已取消这次拖动");
+        this.flashHud(text("已取消这次拖动", "Drag canceled"));
       }
       this.mode = "none";
       this.marquee = null;
@@ -1608,7 +1643,7 @@ export class CanvasView {
       }
       store.markDirty();
       this.requestPaint();
-      this.cb.onCommit?.("微调位置");
+      this.cb.onCommit?.(text("微调位置", "Nudge Position"));
     }
   };
 
@@ -1649,7 +1684,10 @@ export class CanvasView {
     if (prefabId) {
       const prefab = (store.project?.prefabs ?? []).find((p) => p.id === prefabId);
       if (!prefab) {
-        this.flashHud("这个预制体已经不在了（可能刚被删掉）");
+        this.flashHud(text(
+          "这个预制体已经不在了（可能刚被删掉）",
+          "This prefab no longer exists (it may have been deleted)"
+        ));
         return;
       }
       const layer = store.scene.layers[Math.max(0, store.scene.layers.length - 1)];
@@ -1657,7 +1695,7 @@ export class CanvasView {
       store.scene.objects.push(obj);
       store.select(obj);
       store.markDirty();
-      this.cb.onCommit?.("放置预制体");
+      this.cb.onCommit?.(text("放置预制体", "Place Prefab"));
       this.requestPaint();
       return;
     }
@@ -1665,7 +1703,10 @@ export class CanvasView {
     if (packId) {
       const hit = this.pick(world);
       if (!hit) {
-        this.flashHud("把规则包拖到某个对象身上，整包才会生效");
+        this.flashHud(text(
+          "把规则包拖到某个对象身上，整包才会生效",
+          "Drop a rule pack onto an object for it to take effect"
+        ));
         return;
       }
       store.select(hit);
@@ -1676,7 +1717,7 @@ export class CanvasView {
     if (moduleId) {
       const hit = this.pick(world);
       if (!hit) {
-        this.flashHud("把模块拖到某个对象身上才会生效");
+        this.flashHud(text("把模块拖到某个对象身上才会生效", "Drop a module onto an object for it to take effect"));
         return;
       }
       store.select(hit);
@@ -1718,7 +1759,7 @@ export class CanvasView {
     store.scene.objects.push(obj);
     store.select(obj);
     store.markDirty();
-    this.cb.onCommit?.("放置素材");
+    this.cb.onCommit?.(text("放置素材", "Place Asset"));
     this.requestPaint();
   }
 
@@ -1730,7 +1771,7 @@ export class CanvasView {
     scene.objects = scene.objects.filter((o) => !kill.has(o));
     store.clearSelection();
     store.markDirty();
-    this.cb.onCommit?.("删除对象");
+    this.cb.onCommit?.(text("删除对象", "Delete Object"));
     this.requestPaint();
   }
 
@@ -1847,13 +1888,13 @@ function findLoadSceneTarget(portal: { modules: { defId: string; values: Record<
 
 function kindName(kind: SceneObject["kind"]): string {
   switch (kind) {
-    case "ACTOR": return "角色";
-    case "PROP": return "物件";
-    case "TILE": return "地块";
-    case "ZONE": return "触发区";
-    case "SPAWN": return "出生点";
-    case "PORTAL": return "传送口";
-    case "LIGHT": return "光源";
-    default: return "对象";
+    case "ACTOR": return text("角色", "Actor");
+    case "PROP": return text("物件", "Prop");
+    case "TILE": return text("地块", "Tile");
+    case "ZONE": return text("触发区", "Trigger Area");
+    case "SPAWN": return text("出生点", "Spawn Point");
+    case "PORTAL": return text("传送口", "Portal");
+    case "LIGHT": return text("光源", "Light");
+    default: return text("对象", "Object");
   }
 }

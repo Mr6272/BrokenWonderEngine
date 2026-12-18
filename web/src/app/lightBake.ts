@@ -17,6 +17,7 @@
 
 import type { Project, SceneModel } from "../core/model.ts";
 import { store } from "../core/store.ts";
+import { text } from "../core/i18n.ts";
 import { addRasterAsset, deleteAsset } from "../data/assets.ts";
 import {
   bakeLightmap,
@@ -62,8 +63,8 @@ export const BAKEMAP_VERSION = 1;
 
 /** 素材命名：`光照贴图 场景名`（素材面板里一眼能认出这是什么、属于谁）。 */
 export function lightmapAssetName(sceneName: string): string {
-  const n = String(sceneName ?? "").trim() || "未命名场景";
-  return `光照贴图 ${n}`;
+  const n = String(sceneName ?? "").trim() || text("未命名场景", "Untitled Scene");
+  return text(`光照贴图 ${n}`, `Lightmap ${n}`);
 }
 
 /**
@@ -98,11 +99,17 @@ export async function rgbToPngBlob(rgba: Uint8ClampedArray, texW: number, texH: 
   canvas.width = texW;
   canvas.height = texH;
   const g = canvas.getContext("2d");
-  if (!g) throw new Error("浏览器拿不到 2D canvas，无法把光照贴图编码成 PNG");
+  if (!g) throw new Error(text(
+    "浏览器拿不到 2D canvas，无法把光照贴图编码成 PNG",
+    "This browser could not create a 2D canvas to encode the lightmap as PNG"
+  ));
   // ImageData 构造函数要求 Uint8ClampedArray；长度必须是 texW*texH*4，编译器不管这事，
   // 运行时少一个字节会直接抛 IndexSizeError，所以这里给一句人话提示。
   if (rgba.length !== texW * texH * 4) {
-    throw new Error(`光照贴图数据长度不对：期望 ${texW * texH * 4}，实际 ${rgba.length}`);
+    throw new Error(text(
+      `光照贴图数据长度不对：期望 ${texW * texH * 4}，实际 ${rgba.length}`,
+      `Invalid lightmap data length: expected ${texW * texH * 4}, got ${rgba.length}`
+    ));
   }
   // 不做任何缩放/平滑：1:1 直接写像素，否则贴图会被二次重采样糊掉一圈
   g.imageSmoothingEnabled = false;
@@ -113,7 +120,7 @@ export async function rgbToPngBlob(rgba: Uint8ClampedArray, texW: number, texH: 
   bytes.set(rgba);
   g.putImageData(new ImageData(bytes, texW, texH), 0, 0);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), "image/png"));
-  if (!blob) throw new Error("PNG 编码失败（canvas.toBlob 返回空）");
+  if (!blob) throw new Error(text("PNG 编码失败（canvas.toBlob 返回空）", "PNG encoding failed (canvas.toBlob returned null)"));
   return blob;
 }
 
@@ -135,33 +142,54 @@ export function collectBakeWarnings(opts: {
   if (active.length === 0) {
     warnings.push(
       dynamic.length
-        ? `场景里只有动态光（${dynamic.length} 盏），本次烘焙没有任何光参与 —— 贴图只有环境光。`
-        : "场景里一盏光源都没有，本次烘焙只有环境光（想有光：右键画布「在这里放一个光源」）。"
+        ? text(
+            `场景里只有动态光（${dynamic.length} 盏），本次烘焙没有任何光参与 —— 贴图只有环境光。`,
+            `This scene has only ${dynamic.length} dynamic light(s), so this bake contains ambient light only.`
+          )
+        : text(
+            "场景里一盏光源都没有，本次烘焙只有环境光（想有光：右键画布「在这里放一个光源」）。",
+            "This scene has no lights, so this bake contains ambient light only. To add light, right-click the canvas and choose Place Light Here."
+          )
     );
   }
   if (active.length > 64) {
     warnings.push(
-      `参与烘焙的光源有 ${active.length} 盏（超过 64）。烘焙耗时与内存会明显上升；` +
-        "把远处的灯改成「烘焙时排除（动态光）」或减少数量都能提速。"
+      text(
+        `参与烘焙的光源有 ${active.length} 盏（超过 64）。烘焙耗时与内存会明显上升；` +
+          "把远处的灯改成「烘焙时排除（动态光）」或减少数量都能提速。",
+        `${active.length} lights participate in this bake (more than 64). Bake time and memory use will increase; mark distant lights as Exclude from Bake (Dynamic) or reduce the count to speed it up.`
+      )
     );
   }
   if (opts.texW !== opts.rawTexW || opts.texH !== opts.rawTexH) {
     warnings.push(
-      `贴图原尺寸 ${opts.rawTexW}×${opts.rawTexH} 超过 ${MAX_TEX} 上限，已按同一比例缩到 ` +
-        `${opts.texW}×${opts.texH}（光照会更糊一点，但画面比例不会变）。`
+      text(
+        `贴图原尺寸 ${opts.rawTexW}×${opts.rawTexH} 超过 ${MAX_TEX} 上限，已按同一比例缩到 ` +
+          `${opts.texW}×${opts.texH}（光照会更糊一点，但画面比例不会变）。`,
+        `The raw lightmap ${opts.rawTexW}×${opts.rawTexH} exceeds the ${MAX_TEX} limit and was scaled proportionally to ${opts.texW}×${opts.texH}. Lighting will be softer, but alignment will not change.`
+      )
     );
   }
   if (dynamic.length > 0) {
-    warnings.push(`有 ${dynamic.length} 盏光源标记为「烘焙时排除（动态光）」，它们不在贴图里。`);
+    warnings.push(text(
+      `有 ${dynamic.length} 盏光源标记为「烘焙时排除（动态光）」，它们不在贴图里。`,
+      `${dynamic.length} light(s) are marked Exclude from Bake (Dynamic) and are not included in the lightmap.`
+    ));
   }
   if (lighting && lighting.mode === "baked" && dynamic.length > 0) {
     warnings.push(
-      `当前模式是「只用烘焙贴图 baked」，但那 ${dynamic.length} 盏动态光不会进贴图 —— ` +
-        "游戏里看不到它们。要么改成「烘焙+动态 both」，要么把它们改成烘焙光。"
+      text(
+        `当前模式是「只用烘焙贴图 baked」，但那 ${dynamic.length} 盏动态光不会进贴图 —— ` +
+          "游戏里看不到它们。要么改成「烘焙+动态 both」，要么把它们改成烘焙光。",
+        `The current mode is Baked Texture Only, so the ${dynamic.length} dynamic light(s) are not included in the lightmap and will not appear in-game. Switch to Baked + Dynamic or make them baked lights.`
+      )
     );
   }
   if (opts.occluders.length === 0) {
-    warnings.push("场景里没有遮挡体（tags 里带 wall / occluder / lightblock，或 props.lightBlock=\"1\"），光不会被墙挡住。");
+    warnings.push(text(
+      "场景里没有遮挡体（tags 里带 wall / occluder / lightblock，或 props.lightBlock=\"1\"），光不会被墙挡住。",
+      "This scene has no occluders (tags containing wall / occluder / lightblock, or props.lightBlock=\"1\"), so walls will not block light."
+    ));
   }
   return warnings;
 }
@@ -188,15 +216,21 @@ export async function bakeSceneLighting(
   try {
     const scene = sceneOverride ?? store.scene;
     const project = projectOverride ?? store.project;
-    if (!scene) return { ok: false, error: "没有打开的场景，无法烘焙" };
-    if (!project) return { ok: false, error: "没有打开工程，无法烘焙" };
+    if (!scene) return { ok: false, error: text("没有打开的场景，无法烘焙", "No scene is open; cannot bake") };
+    if (!project) return { ok: false, error: text("没有打开工程，无法烘焙", "No project is open; cannot bake") };
 
     const lighting = scene.lighting;
     if (!lighting) {
-      return { ok: false, error: "这张场景还没有启用 2D 光照（打开面板里的「启用 2D 光照」再来烘焙）" };
+      return { ok: false, error: text(
+        "这张场景还没有启用 2D 光照（打开面板里的「启用 2D 光照」再来烘焙）",
+        "This scene does not have 2D Lighting enabled. Enable 2D Lighting in the panel before baking."
+      ) };
     }
     if (lighting.enabled !== true) {
-      return { ok: false, error: "光照总开关关着：先打开「启用 2D 光照」再烘焙（关着烘焙出来的图运行时不会用）" };
+      return { ok: false, error: text(
+        "光照总开关关着：先打开「启用 2D 光照」再烘焙（关着烘焙出来的图运行时不会用）",
+        "Lighting is disabled. Enable 2D Lighting before baking; the runtime ignores baked lightmaps while lighting is off."
+      ) };
     }
     // ★ mode="dynamic" 时**拒绝烘焙**（契约 §3.1 + §7）。
     //
@@ -207,10 +241,12 @@ export async function bakeSceneLighting(
     if (lighting.mode === "dynamic") {
       return {
         ok: false,
-        error:
+        error: text(
           "当前光照模式是「只用运行时动态 dynamic」，烘焙产物不会被任何一帧使用（运行时不读烘焙图）。" +
-          "要烘焙请先把模式切到「烘焙 + 动态 both」或「只用烘焙图 baked」；" +
-          "如果你只是想让某些光由运行时算，把它们勾上「烘焙时排除（动态光）」，模式保持 baked/both。"
+            "要烘焙请先把模式切到「烘焙 + 动态 both」或「只用烘焙图 baked」；" +
+            "如果你只是想让某些光由运行时算，把它们勾上「烘焙时排除（动态光）」，模式保持 baked/both。",
+          "The current lighting mode is Runtime Dynamic Only, which never reads a baked lightmap. Switch Mode to Baked + Dynamic or Baked Texture Only before baking. To keep some lights dynamic, mark them Exclude from Bake (Dynamic) and keep Baked or Both mode."
+        )
       };
     }
 
@@ -255,7 +291,7 @@ export async function bakeSceneLighting(
       blob,
       width: result.texW,
       height: result.texH,
-      group: "光照"
+      group: text("光照", "Lighting")
     });
 
     // ---- 5) 合并旧贴图（先记下来，回写后再删，保证引用不悬空） ----
@@ -289,7 +325,7 @@ export async function bakeSceneLighting(
 
     // ---- 7) 落盘 + 广播 ----
     store.markDirty();
-    window.dispatchEvent(new CustomEvent("bwe:commit", { detail: { label: "一键烘焙光照" } }));
+    window.dispatchEvent(new CustomEvent("bwe:commit", { detail: { label: text("一键烘焙光照", "Bake Lighting") } }));
     window.dispatchEvent(new CustomEvent("bwe:repaint"));
     window.dispatchEvent(new CustomEvent("bwe:refresh"));
 

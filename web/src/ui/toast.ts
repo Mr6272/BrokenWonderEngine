@@ -10,6 +10,8 @@
 
 type ToastKind = "ok" | "info" | "warn" | "error";
 
+import { text } from "../core/i18n.ts";
+
 let host: HTMLElement | null = null;
 
 function ensureHost(): HTMLElement {
@@ -159,7 +161,7 @@ function makeSpacer(): HTMLElement {
 }
 
 /** 通用确认框：只有有破坏性后果时才用它 */
-export function confirmDialog(title: string, detail: string, confirmLabel = "确定", danger = false): Promise<boolean> {
+export function confirmDialog(title: string, detail: string, confirmLabel = text("确定", "Confirm"), danger = false): Promise<boolean> {
   return new Promise((resolve) => {
     let decided = false;
     modal({
@@ -182,7 +184,7 @@ export function confirmDialog(title: string, detail: string, confirmLabel = "确
             resolve(true);
           }
         },
-        { label: "取消", variant: "ghost", onClick: (close) => close() }
+        { label: text("取消", "Cancel"), variant: "ghost", onClick: (close) => close() }
       ],
       onClose: () => {
         if (!decided) resolve(false);

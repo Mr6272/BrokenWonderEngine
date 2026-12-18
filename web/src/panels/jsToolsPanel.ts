@@ -14,6 +14,7 @@
  */
 
 import { el, clear, button } from "../core/dom.ts";
+import { text } from "../core/i18n.ts";
 import type { Diagnostic, ReferenceHit } from "./jsCodeIntel.ts";
 import type { OutlineItem } from "./jsEditorLogic.ts";
 
@@ -43,15 +44,14 @@ export interface JsToolsPanel {
   mountApiPane(node: HTMLElement): void;
 }
 
-const TABS: { id: ToolsTabId; label: string }[] = [
-  { id: "check", label: "检查 Check" },
-  { id: "outline", label: "大纲 Outline" },
-  { id: "refs", label: "引用 References" },
-  { id: "build", label: "编译 Build" },
-  { id: "api", label: "API 速查" }
-];
-
 export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
+  const tabs: { id: ToolsTabId; label: string }[] = [
+    { id: "check", label: text("检查 Check", "Check") },
+    { id: "outline", label: text("大纲 Outline", "Outline") },
+    { id: "refs", label: text("引用 References", "References") },
+    { id: "build", label: text("编译 Build", "Build") },
+    { id: "api", label: text("API 速查", "API Reference") }
+  ];
   const root = el("div", { class: "js-tools" });
   root.dataset.jsTools = "1";
 
@@ -60,8 +60,12 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
   const tabButtons = new Map<ToolsTabId, HTMLButtonElement>();
   const badges = new Map<ToolsTabId, HTMLElement>();
 
-  for (const t of TABS) {
-    const b = el("button", { type: "button", class: "js-tab", title: `切到「${t.label}」` }, t.label);
+  for (const t of tabs) {
+    const b = el("button", {
+      type: "button",
+      class: "js-tab",
+      title: text(`切到「${t.label}」`, `Switch to ${t.label}`)
+    }, t.label);
     b.dataset.jsToolsTab = t.id;
     b.setAttribute("role", "tab");
     const badge = el("span", { class: "js-tab-badge" });
@@ -77,7 +81,11 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
   }
   const spacer = el("div", { class: "spacer" });
   tabsBar.appendChild(spacer);
-  tabsBar.appendChild(button("重新检查", () => hooks.recheck(), { size: "sm", variant: "ghost", title: "重新请求 /api/js-check" }));
+  tabsBar.appendChild(button(
+    text("重新检查", "Recheck"),
+    () => hooks.recheck(),
+    { size: "sm", variant: "ghost", title: text("重新请求 /api/js-check", "Request /api/js-check again") }
+  ));
   root.appendChild(tabsBar);
 
   // ---- 五个 pane（只创建一次，切换只改 class）----
@@ -90,7 +98,7 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
 
   // 检查
   const checkPane = pane("check");
-  const checkState = el("div", { class: "hint js-check-state" }, "待检查");
+  const checkState = el("div", { class: "hint js-check-state" }, text("待检查", "Not checked"));
   const diagBox = el("div", { class: "js-diag-list" });
   checkPane.appendChild(checkState);
   checkPane.appendChild(diagBox);
@@ -102,7 +110,10 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
 
   // 引用
   const refsPane = pane("refs");
-  const refsTitle = el("div", { class: "hint" }, "把光标放在一个函数名/变量名上，按 Shift+F12");
+  const refsTitle = el("div", { class: "hint" }, text(
+    "把光标放在一个函数名/变量名上，按 Shift+F12",
+    "Place the caret on a function or variable name and press Shift+F12"
+  ));
   const refsBox = el("div");
   refsPane.appendChild(refsTitle);
   refsPane.appendChild(refsBox);
@@ -110,10 +121,17 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
   // 编译
   const buildPane = pane("build");
   const buildHead = el("div", { class: "row tight" });
-  const buildState = el("span", { class: "hint" }, "点「编译」看这一版脚本能不能跑");
+  const buildState = el("span", { class: "hint" }, text(
+    "点「编译」看这一版脚本能不能跑",
+    "Click Compile to check whether this version can run"
+  ));
   buildHead.appendChild(buildState);
   buildHead.appendChild(el("div", { class: "spacer" }));
-  buildHead.appendChild(button("编译", () => hooks.compile(), { size: "sm", variant: "primary", title: "语法检查 + 降级到 ES5（Ctrl+B）" }));
+  buildHead.appendChild(button(
+    text("编译", "Compile"),
+    () => hooks.compile(),
+    { size: "sm", variant: "primary", title: text("语法检查 + 降级到 ES5（Ctrl+B）", "Type-check and transpile to ES5 (Ctrl+B)") }
+  ));
   const buildMeta = el("div", { class: "js-compile-meta" }, "");
   const buildOut = el("div", { class: "js-compile-out" }, "");
   buildOut.style.display = "none";
@@ -190,8 +208,8 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
       const errors = diags.filter((d) => d.severity === "error").length;
       const warns = diags.filter((d) => d.severity === "warn").length;
       checkState.textContent = fromServer
-        ? `服务器诊断 · ${errors} 错误 ${warns} 警告`
-        : `本地语法兜底 · ${errors} 错误（/api/js-check 未就绪）`;
+        ? text(`服务器诊断 · ${errors} 错误 ${warns} 警告`, `Server diagnostics · ${errors} error(s), ${warns} warning(s)`)
+        : text(`本地语法兜底 · ${errors} 错误（/api/js-check 未就绪）`, `Local syntax fallback · ${errors} error(s) (/api/js-check unavailable)`);
       setBadge("check", errors ? String(errors) : warns ? `${warns}!` : "");
       clear(diagBox);
       if (!diags.length) {
@@ -200,8 +218,11 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
             "div",
             { class: "hint js-diag-ok" },
             fromServer
-              ? "没有发现问题，可以保存了。"
-              : "语法没问题。类型与 API 用法要等本地服务提供 /api/js-check 才能查（不阻断保存和运行）。"
+              ? text("没有发现问题，可以保存了。", "No problems found. You can save now.")
+              : text(
+                  "语法没问题。类型与 API 用法要等本地服务提供 /api/js-check 才能查（不阻断保存和运行）。",
+                  "Syntax is valid. Type and API checks require the local /api/js-check service (saving and running are not blocked)."
+                )
           )
         );
         return;
@@ -209,10 +230,12 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
       diags.forEach((d, i) => {
         const row = el("div", {
           class: `js-diag ${d.severity}`,
-          title: d.col ? `第 ${d.line} 行 第 ${d.col} 列 · 点击跳到这一行` : `第 ${d.line} 行 · 点击跳到这一行`
+          title: d.col
+            ? text(`第 ${d.line} 行 第 ${d.col} 列 · 点击跳到这一行`, `Line ${d.line}, column ${d.col} · Click to jump here`)
+            : text(`第 ${d.line} 行 · 点击跳到这一行`, `Line ${d.line} · Click to jump here`)
         });
         row.dataset.jsDiag = String(i);
-        row.appendChild(el("span", { class: "js-diag-where" }, `第 ${d.line} 行`));
+        row.appendChild(el("span", { class: "js-diag-where" }, text(`第 ${d.line} 行`, `Line ${d.line}`)));
         row.appendChild(el("span", { class: "js-diag-msg" }, d.message));
         row.addEventListener("click", () => hooks.jumpTo(activeScript, d.line, d.col ?? 1));
         diagBox.appendChild(row);
@@ -223,22 +246,25 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
       clear(outlineBox);
       setBadge("outline", items.length ? String(items.length) : "");
       if (!items.length) {
-        outlineBox.appendChild(el("div", { class: "hint" }, "这段脚本里没有可列出的大纲（函数 / 类 / 顶层变量 / 分节注释）。"));
+        outlineBox.appendChild(el("div", { class: "hint" }, text(
+          "这段脚本里没有可列出的大纲（函数 / 类 / 顶层变量 / 分节注释）。",
+          "No outline items in this script (functions, classes, top-level variables, or section comments)."
+        )));
         return;
       }
-      const KIND_LABEL: Record<string, string> = {
-        lifecycle: "钩子",
-        function: "函数",
-        class: "类",
-        variable: "变量",
-        section: "分节"
+      const kindLabel: Record<string, string> = {
+        lifecycle: text("钩子", "Hook"),
+        function: text("函数", "Function"),
+        class: text("类", "Class"),
+        variable: text("变量", "Variable"),
+        section: text("分节", "Section")
       };
       for (const it of items) {
         const row = resultRow({
-          kindLabel: KIND_LABEL[it.kind] ?? "",
-          where: `第 ${it.line} 行`,
+          kindLabel: kindLabel[it.kind] ?? "",
+          where: text(`第 ${it.line} 行`, `Line ${it.line}`),
           text: it.label,
-          title: `${KIND_LABEL[it.kind] ?? ""} · 第 ${it.line} 行`,
+          title: `${kindLabel[it.kind] ?? ""} · ${text(`第 ${it.line} 行`, `line ${it.line}`)}`,
           onClick: () => hooks.jumpTo(activeScript, it.line, it.col)
         });
         // 缩进用文字前缀而不是 margin：列表要能被 .js-ref-text 的省略号规则一起处理
@@ -263,10 +289,13 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
         const row = resultRow({
           where: isDts ? "bwe API" : `${r.name}:${r.line}`,
           text: r.text,
-          badge: r.isDefinition ? "定义" : isDts ? "内置" : "",
+          badge: r.isDefinition ? text("定义", "Definition") : isDts ? text("内置", "Built-in") : "",
           title: isDts
-            ? `内置 API 声明：${r.text}`
-            : `${r.name} 第 ${r.line} 行 第 ${r.col} 列${r.isDefinition ? "（定义）" : ""}`,
+            ? text(`内置 API 声明：${r.text}`, `Built-in API declaration: ${r.text}`)
+            : text(
+                `${r.name} 第 ${r.line} 行 第 ${r.col} 列${r.isDefinition ? "（定义）" : ""}`,
+                `${r.name} line ${r.line}, column ${r.col}${r.isDefinition ? " (definition)" : ""}`
+              ),
           onClick: () => {
             if (isDts) return; // d.ts 是编辑器内的只读声明，点了没有可跳的位置
             hooks.jumpTo(r.name, r.line, r.col);
@@ -280,7 +309,7 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
     setCompile(result): void {
       clear(buildOut);
       if (!result) {
-        buildState.textContent = "点「编译」看这一版脚本能不能跑";
+        buildState.textContent = text("点「编译」看这一版脚本能不能跑", "Click Compile to check whether this version can run");
         buildMeta.textContent = "";
         buildOut.style.display = "none";
         setBadge("build", "");
@@ -289,11 +318,14 @@ export function createJsTools(hooks: JsToolsHooks): JsToolsPanel {
       const errors = result.diagnostics.filter((d) => d.severity === "error").length;
       const warns = result.diagnostics.filter((d) => d.severity === "warn").length;
       buildState.textContent = errors
-        ? `✗ ${errors} 个错误，修好才能打包`
-        : `✓ 通过${warns ? `（${warns} 个警告）` : ""}`;
+        ? text(`✗ ${errors} 个错误，修好才能打包`, `✗ ${errors} error(s); fix them before packaging`)
+        : text(`✓ 通过${warns ? `（${warns} 个警告）` : ""}`, `✓ Passed${warns ? ` (${warns} warning(s))` : ""}`);
       setBadge("build", errors ? String(errors) : "");
       const lines = result.transpiled ? result.transpiled.split("\n").length : 0;
-      buildMeta.textContent = `ES5 产物 ${lines} 行 · ${result.transpiled.length} 字符 · ${result.hasTypes ? "bwe.d.ts 已加载" : "只做了语法检查（bwe.d.ts 不可用）"}`;
+      buildMeta.textContent = text(
+        `ES5 产物 ${lines} 行 · ${result.transpiled.length} 字符 · ${result.hasTypes ? "bwe.d.ts 已加载" : "只做了语法检查（bwe.d.ts 不可用）"}`,
+        `ES5 output: ${lines} line(s) · ${result.transpiled.length} chars · ${result.hasTypes ? "bwe.d.ts loaded" : "syntax check only (bwe.d.ts unavailable)"}`
+      );
       if (!result.transpiled) {
         buildOut.style.display = "none";
         return;

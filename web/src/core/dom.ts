@@ -11,6 +11,8 @@
 type Attrs = Record<string, unknown>;
 type Child = Node | string | number | null | undefined | false;
 
+import { text } from "./i18n.ts";
+
 /** 创建元素：el("div", { class: "card" }, "文字", 子元素) */
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -344,8 +346,8 @@ export function stepper(opts: StepperOpts): HTMLElement {
     if (e.key === "ArrowDown") { e.preventDefault(); delta(-1); }
   });
 
-  const minus = button("−", () => delta(-1), { size: "sm", variant: "ghost", title: "减小" });
-  const plus = button("＋", () => delta(+1), { size: "sm", variant: "ghost", title: "增大" });
+  const minus = button("−", () => delta(-1), { size: "sm", variant: "ghost", title: text("减小", "Decrease") });
+  const plus = button("＋", () => delta(+1), { size: "sm", variant: "ghost", title: text("增大", "Increase") });
 
   wrap.appendChild(minus);
   wrap.appendChild(i);
@@ -419,7 +421,7 @@ export function sliderWithInput(opts: SliderOpts): HTMLElement {
 }
 
 /** 参数重置按钮：小图标，点击恢复默认值。 */
-export function paramResetButton(onReset: () => void, title = "重置为默认值"): HTMLElement {
+export function paramResetButton(onReset: () => void, title = text("重置为默认值", "Reset to Default")): HTMLElement {
   const b = el("button", {
     type: "button",
     class: "btn icon sm",

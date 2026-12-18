@@ -17,6 +17,7 @@
 
 import type { Project, SceneModel, SceneObject } from "../core/model.ts";
 import { sizeOf } from "./painter.ts";
+import { text } from "../core/i18n.ts";
 
 // ============================================================================
 // 输入/输出类型（签名固定，契约 §2 与 §5）
@@ -722,7 +723,10 @@ export function bakeInputFromScene(
 ): { ok: true; input: BakeInput } | { ok: false; error: string } {
   const lighting = scene.lighting;
   if (!lighting || lighting.enabled !== true) {
-    return { ok: false, error: "这张场景的光照总开关没打开（先在上面把「启用 2D 光照」打开）" };
+    return { ok: false, error: text(
+      "这张场景的光照总开关没打开（先在上面把「启用 2D 光照」打开）",
+      "Lighting is disabled for this scene. Enable 2D Lighting first."
+    ) };
   }
   const width = Math.max(1, Math.round(scene.widthTiles * Math.max(4, tileSize || 32)));
   const height = Math.max(1, Math.round(scene.heightTiles * Math.max(4, tileSize || 32)));

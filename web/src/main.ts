@@ -15,6 +15,7 @@ import { createProject } from "./core/model.ts";
 import { store } from "./core/store.ts";
 import { error, info } from "./ui/toast.ts";
 import { allCommands } from "./ui/commands.ts";
+import { applyDocumentLanguage, hydrateLanguage, text } from "./core/i18n.ts";
 
 function applySavedThemeAndScale(): void {
   try {
@@ -29,11 +30,13 @@ function applySavedThemeAndScale(): void {
   } catch { /* ignore */ }
 }
 
-function boot(): void {
+async function boot(): Promise<void> {
+  await hydrateLanguage();
+  applyDocumentLanguage();
   applySavedThemeAndScale();
   const host = document.getElementById("root");
   if (!host) {
-    document.body.textContent = "页面结构损坏：找不到 #root 节点";
+    document.body.textContent = text("页面结构损坏：找不到 #root 节点", "Page structure is broken: #root was not found");
     return;
   }
 
@@ -46,7 +49,7 @@ function boot(): void {
     box.className = "boot-screen";
     box.innerHTML =
       '<div class="boot-logo">BWE</div>' +
-      '<div class="boot-title">编辑器启动失败</div>' +
+      `<div class="boot-title">${escapeText(text("编辑器启动失败", "Editor failed to start"))}</div>` +
       `<div class="boot-error">${escapeText((e as Error).message)}</div>`;
     host.appendChild(box);
     return;
@@ -70,18 +73,21 @@ function boot(): void {
     if (p) {
       editor.setProject(p as never, name);
     } else {
-      editor.setProject(createProject("未命名工程"));
-      info("新建了一个空工程，从左边「素材」导入图片开始");
+      editor.setProject(createProject(text("未命名工程", "Untitled Project")));
+      info(text("新建了一个空工程，从左边「素材」导入图片开始", "Created an empty project. Import images from Assets to get started."));
     }
   }).catch((e) => {
-    error(`恢复上次的工程失败：${(e as Error).message}。已为你新建一个空工程。`);
-    editor.setProject(createProject("未命名工程"));
+    error(text(
+      `恢复上次的工程失败：${(e as Error).message}。已为你新建一个空工程。`,
+      `Failed to restore the last project: ${(e as Error).message}. An empty project has been created.`
+    ));
+    editor.setProject(createProject(text("未命名工程", "Untitled Project")));
   });
 
   // 兜底线：装载迟迟没结果时，也要让编辑器进入可用状态
   armStartupGuard(
     () => !!store.project,
-    () => editor.setProject(createProject("未命名工程"))
+    () => editor.setProject(createProject(text("未命名工程", "Untitled Project")))
   );
 
   startAutoSave();
@@ -136,7 +142,10 @@ function boot(): void {
       } catch (e) {
         return {
           error: (e as Error)?.message || String(e),
-          text: `脚本工具执行失败：${(e as Error)?.message || String(e)}`
+          text: text(
+            `脚本工具执行失败：${(e as Error)?.message || String(e)}`,
+            `Script tool failed: ${(e as Error)?.message || String(e)}`
+          )
         };
       }
     },
@@ -167,14 +176,14 @@ function boot(): void {
     demoModels: () => {
       void import("./panels/aiPanel.ts").then((m) => {
         m.injectModelsForDemo(m.demoModelsState());
-        console.log("[AI] 已注入演示模型清单");
+        console.log(text("[AI] 已注入演示模型清单", "[AI] Injected the demo model list"));
       });
     },
     /** 模型清单诊断（验收/排查用） */
     debugAiModels: () => {
       void import("./panels/aiPanel.ts").then((m) => {
         const d = m.aiPanelDebugModels();
-        console.log("[AI 模型诊断]", JSON.stringify(d, null, 2));
+        console.log(text("[AI 模型诊断]", "[AI model diagnostics]"), JSON.stringify(d, null, 2));
       });
     },
     /** 打开某个底部面板标签（problems / output / ai） */
@@ -217,11 +226,17 @@ function boot(): void {
           const fn = mod[key];
           if (typeof fn === "function") {
             (fn as (count: number) => void).call(m, n);
-            console.log(`[AI] 已注入 ${n} 条演示工具调用（${key}）`);
+            console.log(text(
+              `[AI] 已注入 ${n} 条演示工具调用（${key}）`,
+              `[AI] Injected ${n} demo tool calls (${key})`
+            ));
             return;
           }
         }
-        console.warn(`[AI] 面板层未提供演示流入口（候选：${candidates.join(" / ")}），本次跳过注入`);
+        console.warn(text(
+          `[AI] 面板层未提供演示流入口（候选：${candidates.join(" / ")}），本次跳过注入`,
+          `[AI] The panel layer provides no demo stream entry (candidates: ${candidates.join(" / ")}); skipping injection`
+        ));
       });
     },
     /**

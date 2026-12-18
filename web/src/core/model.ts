@@ -5,6 +5,8 @@
  * 同一个工程文件在两个端都能打开，这是刻意的设计，避免两套数据各说各话。
  */
 
+import { text } from "./i18n.ts";
+
 /** 工程文件格式版本，用于将来做数据迁移。 */
 export const PROJECT_FORMAT = 1;
 
@@ -418,7 +420,11 @@ export function createScene(name: string, widthTiles = 60, heightTiles = 40): Sc
     originY: 0,
     widthTiles,
     heightTiles,
-    layers: [createLayer("地形"), createLayer("物件"), createLayer("角色")],
+    layers: [
+      createLayer(text("地形", "Terrain")),
+      createLayer(text("物件", "Objects")),
+      createLayer(text("角色", "Characters"))
+    ],
     objects: [],
     onStartScript: "",
     bgmAssetId: ""
@@ -523,7 +529,11 @@ export function createUiScene(
     // 只是一份「看起来合理」的兜底格数；真正参与布局的是 designW/designH。
     widthTiles: Math.max(1, Math.round(w / ts)),
     heightTiles: Math.max(1, Math.round(h / ts)),
-    layers: [createLayer("背景"), createLayer("界面"), createLayer("浮层")],
+    layers: [
+      createLayer(text("背景", "Background")),
+      createLayer(text("界面", "UI")),
+      createLayer(text("浮层", "Overlay"))
+    ],
     objects: [],
     onStartScript: "",
     bgmAssetId: "",
@@ -572,7 +582,7 @@ export function uiSafeArea(
   return { x: mx, y: my, w: size.w - mx * 2, h: size.h - my * 2 };
 }
 
-export function createProject(name = "未命名工程"): Project {
+export function createProject(name = text("未命名工程", "Untitled Project")): Project {
   return {
     format: PROJECT_FORMAT,
     name,
@@ -580,7 +590,7 @@ export function createProject(name = "未命名工程"): Project {
     tileSize: 32,
     gridW: 60,
     gridH: 40,
-    scenes: [createScene("场景 1")],
+    scenes: [createScene(text("场景 1", "Scene 1"))],
     assets: [],
     prefabs: [],
     packs: [],
@@ -618,7 +628,7 @@ export function createObject(kind: GameObjectKind, x: number, y: number): SceneO
 }
 
 /** 空预制体。名字留空，由调用方填一个场景内唯一的名字。 */
-export function createPrefab(name = "新预制体"): PrefabDef {
+export function createPrefab(name = text("新预制体", "New Prefab")): PrefabDef {
   return {
     id: uid(),
     name,
@@ -756,7 +766,8 @@ export function prefabNames(p: Project | null | undefined): string[] {
 /** 生成一个不与现有预制体重名的新名字：小怪 → 小怪 2 → 小怪 3 */
 export function uniquePrefabName(p: Project | null | undefined, base: string): string {
   const taken = new Set(prefabNames(p));
-  const stem = (base || "新预制体").trim() || "新预制体";
+  const fallback = text("新预制体", "New Prefab");
+  const stem = (base || fallback).trim() || fallback;
   if (!taken.has(stem)) return stem;
   for (let i = 2; i < 1000; i++) {
     const next = `${stem} ${i}`;
@@ -878,7 +889,7 @@ export function normalizeLightmap(raw: unknown): LightmapRef | null {
  */
 export function normalizeProject(raw: unknown): Project {
   const p = (raw ?? {}) as Partial<Project>;
-  const base = createProject(p.name || "未命名工程");
+  const base = createProject(p.name || text("未命名工程", "Untitled Project"));
 
   const out: Project = {
     format: p.format ?? PROJECT_FORMAT,
@@ -900,16 +911,20 @@ export function normalizeProject(raw: unknown): Project {
     out.orientation = p.orientation;
   }
 
-  const scenes = Array.isArray(p.scenes) && p.scenes.length ? p.scenes : [createScene("场景 1")];
+  const scenes = Array.isArray(p.scenes) && p.scenes.length
+    ? p.scenes
+    : [createScene(text("场景 1", "Scene 1"))];
   for (const s of scenes) {
     const sc: SceneModel = {
       id: s.id || uid(),
-      name: s.name || "场景",
+      name: s.name || text("场景", "Scene"),
       originX: s.originX ?? 0,
       originY: s.originY ?? 0,
       widthTiles: s.widthTiles && s.widthTiles > 0 ? s.widthTiles : out.gridW,
       heightTiles: s.heightTiles && s.heightTiles > 0 ? s.heightTiles : out.gridH,
-      layers: Array.isArray(s.layers) && s.layers.length ? s.layers : [createLayer("默认")],
+      layers: Array.isArray(s.layers) && s.layers.length
+        ? s.layers
+        : [createLayer(text("默认", "Default"))],
       objects: [],
       onStartScript: s.onStartScript ?? "",
       bgmAssetId: s.bgmAssetId ?? ""
@@ -992,7 +1007,7 @@ export function normalizeProject(raw: unknown): Project {
     seen.add(a.id);
     out.assets.push({
       id: a.id,
-      name: a.name || "素材",
+      name: a.name || text("素材", "Asset"),
       kind: a.kind || "IMAGE",
       src: a.src === "url" ? "url" : "blob",
       url: a.url,
@@ -1005,7 +1020,7 @@ export function normalizeProject(raw: unknown): Project {
       cellH: a.cellH,
       width: a.width ?? 0,
       height: a.height ?? 0,
-      group: a.group || "未分组",
+      group: a.group || text("未分组", "Ungrouped"),
       hiddenFrames: Array.isArray(a.hiddenFrames) ? a.hiddenFrames : [],
       frameDurations: Array.isArray(a.frameDurations) ? a.frameDurations : [],
       note: a.note
@@ -1024,7 +1039,9 @@ export function normalizeProject(raw: unknown): Project {
     if (prefabSeen.has(id)) id = uid();
     prefabSeen.add(id);
     // 名字是运行期 spawn 的 key，必须非空且不重名；重名的后来者加序号而不是丢弃。
-    let name = typeof pf.name === "string" && pf.name.trim() ? pf.name.trim() : "预制体";
+    let name = typeof pf.name === "string" && pf.name.trim()
+      ? pf.name.trim()
+      : text("预制体", "Prefab");
     if (prefabNameSeen.has(name)) {
       let i = 2;
       while (prefabNameSeen.has(`${name} ${i}`)) i++;
